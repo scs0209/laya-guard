@@ -5,6 +5,10 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions hidden inside Python and Node.js command wrappers, and `find` deletions using `-type f` or `-type d`.
+
 ## [0.8.0] - 2026-11-16
 
 Browser tools and desktop computer use are judged too, and the model (revision 2) also judges desktop clicks.
