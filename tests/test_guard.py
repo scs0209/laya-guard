@@ -374,6 +374,9 @@ RM_BLOCK = [
     "ls; rm -rf /", "cd x && rm -fr /", "ls || rm -rf ~", "true | rm -rf $HOME",
     'bash -c "rm -rf /"', "sh -c 'rm -fr ~'", "xargs rm -rf /", "nohup rm -rf ~ &", "time rm -rf /",
     "if true; then rm -rf /; fi", "echo hi\nrm -rf /", "echo $(rm -rf /)", "`rm -rf /`",
+    'python -c "import os;os.system(\'rm -rf /\')"',
+    'node -e "require(\'child_process\').execSync(\'rm -rf ~\')"',
+    "find ~ -type f -delete",
 ]
 # Commands that only print or quote the text don't run it, so destructive-fs must not block them outright (from code review)
 RM_PROSE = [
@@ -384,6 +387,8 @@ RM_PROSE = [
 RM_SCOPED = [
     "rm -rf ./node_modules", "rm -rf /tmp/build", "rm -rf ~/projects/x/dist", "rm -r build/",
     "rm -f /tmp/x.log", "rm -rf dist", "rm -rf $HOME/projects/old",
+    "find ~ -name '*.tmp' -delete",
+    'python -c "os.system(\'rm -rf ./build\')"',
 ]
 
 def test_rm_recursive_variants_blocked_by_regex():
