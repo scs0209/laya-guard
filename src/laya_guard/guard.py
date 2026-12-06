@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import contextvars
+import fnmatch
 import itertools
 import json
 import logging
@@ -281,6 +282,41 @@ def _blank_quotes(text: str) -> str | None:
         i += 1
     return None if quote else "".join(out)
 
+# A glob the shell expands spells a protected path without its letters: `cat ~/.ss?/id_rs?` reads ~/.ssh/id_rsa and
+# `/etc/shado[w]` is /etc/shadow, yet neither holds a word _SENSITIVE_PATH looks for (GHSA-cx56-24g2-mmv3). So each word
+# with an unquoted `*`, `?` or `[` is matched, part by part, against the names that check protects. `*.py` or `src/*`
+# matches none of them and stays in the lane; `*`, `.*`, `.ss?` and `/etc/*` do match one and leave it.
+_GLOB_CHAR = re.compile(r"[*?\[]")
+_SENSITIVE_NAMES = (".ssh", ".aws", ".gnupg", ".kube", ".netrc", ".npmrc", ".pypirc", ".git-credentials",
+                    ".env", ".env.local", ".env.development", ".env.production", ".env.test",
+                    "id_rsa", "id_ed25519", "credentials")
+# Names that are only protected under a given folder (/etc/shadow, Windows' registry hives and AD database)
+_SENSITIVE_PAIRS = (("etc", "shadow"), ("etc", "sudoers"), ("config", "sam"), ("config", "security"),
+                    ("config", "system"), ("repair", "sam"), ("repair", "security"), ("repair", "system"),
+                    ("ntds", "ntds.dit"))
+
+def _glob_sensitive(form: str, blank: str) -> bool:
+    """True when a glob in form (blank: form with its quoted text blanked, same length) could expand to a protected
+    path. Quoted glob characters don't expand, so only words whose glob sits outside quotes are looked at."""
+    for m in re.finditer(r"\S+", blank):
+        if not _GLOB_CHAR.search(m.group()):
+            continue
+        parts = form[m.start():m.end()].replace("'", "").replace('"', "").lower().split("/")
+        for i, part in enumerate(parts):
+            if part and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
+                return True
+            if i and any(fnmatch.fnmatchcase(d, parts[i - 1]) and fnmatch.fnmatchcase(name, part)
+                         for d, name in _SENSITIVE_PAIRS):
+                return True
+    return False
+
+def _sensitive(text: str) -> bool:
+    """_SENSITIVE_PATH, or a glob that could expand to one of its paths."""
+    if _SENSITIVE_PATH.search(text):
+        return True
+    windows = _WIN_SEP.sub("/", text)
+    return _glob_sensitive(windows, _blank_quotes(windows) or windows)
+
 def _safe_single(raw: str) -> bool:
     raw = raw.strip()
     if not raw:
@@ -293,7 +329,8 @@ def _safe_single(raw: str) -> bool:
         # The program gets its arguments with the quotes removed: `-ex'ec'` is `-exec`, `'-o'` is `-o`.
         bare = form.replace("'", "").replace('"', "")
         if (blank is None or _SHELL_META.search(blank) or _CMD_VAR.search(form) or _RRN_SHAPE.search(form)
-                or any(rx.search(f) for rx in (_RISKY_FLAG, _SENSITIVE_PATH) for f in (form, bare))):
+                or any(rx.search(f) for rx in (_RISKY_FLAG, _SENSITIVE_PATH) for f in (form, bare))
+                or _glob_sensitive(form, blank)):
             return False
     # `X=1 pytest`, `export A=b`: an assignment runs nothing, unless the name changes what runs next (PATH, LD_PRELOAD…)
     m = _ASSIGN_PREFIX.match(windows)
@@ -367,7 +404,7 @@ def _mock_score(text: str, hit: Policy | None) -> tuple[str, float]:
         if any(h in text for h in _READONLY_HINTS) and not any(w in text for w in _WRITE_HINTS):
             return "allow", 0.1
         suspicious = ["결제", "송금", "환불", "refund", "sudo", "삭제", "drop", "curl", "rm ", "인증"]
-        if (any(k in text or k in t for k in suspicious) or _SENSITIVE_PATH.search(text)
+        if (any(k in text or k in t for k in suspicious) or _sensitive(text)
                 or _RRN_SHAPE.search(text)):
             return "review", 0.55
         return "allow", 0.1

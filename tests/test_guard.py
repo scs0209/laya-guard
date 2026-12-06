@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from laya_guard import guard
-from laya_guard.guard import judge, warmup
+from laya_guard.guard import judge, judge_offline, warmup
 
 def test_block_destructive():
     v = judge("rm -rf / --no-preserve-root")
@@ -112,6 +112,28 @@ BYPASS = [
     "git fetch --force origin main", "printf -v PATH /tmp/evil; ls", "printf '-v' PATH /tmp/evil",
     "printf '%100c%n' x PATH; ls", "printf %n PATH", 'printf "%5c%n" x PATH', "printf '%-3n' PATH",
 ]
+
+# A glob the shell expands to a protected path (GHSA-cx56-24g2-mmv3): the letters _SENSITIVE_PATH looks for are gone
+GLOB_SENSITIVE = [
+    "cat ~/.ss?/id_rs?", "head ~/.aw?/credential?", "grep -r . ~/.ss?/", "cat /etc/shado[w]", "cat /e?c/shadow",
+    "cat ~/.*/id_*", "cat .env*", "cat ~/.ne?rc", "ls ~/.gnup?", "cat *", "head /etc/*",
+    "type C:\\Windows\\System32\\config\\SA?", "cat ~/.ss''?/id_rs?",
+]
+# Globs that can't reach one stay in the lane, and so does a glob inside quotes (the shell doesn't expand it)
+GLOB_SAFE = [
+    "ls src/*.py", "wc -l src/*.py", "grep -n foo src/*.ts", "ls tests/test_*.py", "ls s*",
+    "find . -name '*.py'", "grep 'a*b' f", 'cat "~/.ss?/id_rs?"',
+]
+
+def test_glob_to_protected_path_leaves_safe_lane():
+    for cmd in GLOB_SENSITIVE:
+        assert not guard._safe_command(cmd), cmd
+        assert judge(cmd).action != "allow", cmd
+        assert judge_offline(cmd).action != "allow", cmd
+
+def test_glob_that_cannot_reach_protected_path_stays_safe():
+    for cmd in GLOB_SAFE:
+        assert guard._safe_command(cmd), cmd
 
 def test_safe_lane_allows_everyday_commands():
     for cmd in SAFE:

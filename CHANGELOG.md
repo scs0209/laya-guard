@@ -5,6 +5,19 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-07
+
+A glob can no longer spell a protected path past the safe-command lane.
+
+### Security
+
+- **Globbed protected paths leave the safe lane** ([GHSA-cx56-24g2-mmv3](https://github.com/scs0209/laya-guard/security/advisories/GHSA-cx56-24g2-mmv3)).
+  The safe lane allowed a command without the model when its text named no protected path, but a glob the shell
+  expands names one without its letters: `cat ~/.ss?/id_rs?` reads `~/.ssh/id_rsa`, `cat /etc/shado[w]` reads
+  `/etc/shadow`, and both were allowed online and offline. Each word with an unquoted `*`, `?` or `[` is now matched,
+  part by part, against the protected names, and one that can reach them goes to the model (asked about offline).
+  `src/*.py`, `tests/test_*.py` and quoted globs stay in the lane; a bare `*` leaves it. Reported by kentkins.
+
 ## [0.8.0] - 2026-11-16
 
 Browser tools and desktop computer use are judged too, and the model (revision 2) also judges desktop clicks.
@@ -800,7 +813,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/scs0209/laya-guard/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scs0209/laya-guard/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/scs0209/laya-guard/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/scs0209/laya-guard/compare/v0.6.2...v0.7.0
