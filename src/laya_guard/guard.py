@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import threading
 import unicodedata
 from dataclasses import dataclass, field
@@ -282,10 +283,12 @@ def _blank_quotes(text: str) -> str | None:
         i += 1
     return None if quote else "".join(out)
 
-# A glob the shell expands spells a protected path without its letters: `cat ~/.ss?/id_rs?` reads ~/.ssh/id_rsa and
-# `/etc/shado[w]` is /etc/shadow, yet neither holds a word _SENSITIVE_PATH looks for (GHSA-cx56-24g2-mmv3). So each word
-# with an unquoted `*`, `?` or `[` is matched, part by part, against the names that check protects. `*.py` or `src/*`
-# matches none of them and stays in the lane; `*`, `.*`, `.ss?` and `/etc/*` do match one and leave it.
+# A glob spells a protected path without its letters: `cat ~/.ss?/id_rs?` reads ~/.ssh/id_rsa and `/etc/shado[w]` is
+# /etc/shadow, yet neither holds a word _SENSITIVE_PATH looks for (GHSA-cx56-24g2-mmv3). So each word with a `*`, `?` or
+# `[` is matched, part by part, against the names that check protects. Quotes don't make a glob safe: grep and rg expand
+# the one in a filename filter themselves (`grep -r --include='id_rs?' . ~` prints ~/.ssh/id_rsa), and so do PowerShell
+# and Windows' own commands. `*.py` or `src/*` matches none of the names and stays in the lane; `*`, `.*`, `.ss?`,
+# `/etc/*` and `--include=id_rs?` match one and leave it.
 _GLOB_CHAR = re.compile(r"[*?\[]")
 _SENSITIVE_NAMES = (".ssh", ".aws", ".gnupg", ".kube", ".netrc", ".npmrc", ".pypirc", ".git-credentials",
                     ".env", ".env.local", ".env.development", ".env.production", ".env.test",
@@ -294,28 +297,90 @@ _SENSITIVE_NAMES = (".ssh", ".aws", ".gnupg", ".kube", ".netrc", ".npmrc", ".pyp
 _SENSITIVE_PAIRS = (("etc", "shadow"), ("etc", "sudoers"), ("config", "sam"), ("config", "security"),
                     ("config", "system"), ("repair", "sam"), ("repair", "security"), ("repair", "system"),
                     ("ntds", "ntds.dit"))
+_BRACE = re.compile(r"\{([^{}]*)\}")
+_BRACE_MAX = 64
 
-def _glob_sensitive(form: str, blank: str) -> bool:
-    """True when a glob in form (blank: form with its quoted text blanked, same length) could expand to a protected
-    path. Quoted glob characters don't expand, so only words whose glob sits outside quotes are looked at."""
-    for m in re.finditer(r"\S+", blank):
-        if not _GLOB_CHAR.search(m.group()):
-            continue
-        parts = form[m.start():m.end()].replace("'", "").replace('"', "").lower().split("/")
-        for i, part in enumerate(parts):
-            if part and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
-                return True
-            if i and any(fnmatch.fnmatchcase(d, parts[i - 1]) and fnmatch.fnmatchcase(name, part)
-                         for d, name in _SENSITIVE_PAIRS):
-                return True
+def _brace_forms(word: str) -> list[str]:
+    """word with its {a,b} alternatives spelled out, which the shell and rg's globs both do (at most _BRACE_MAX)."""
+    forms, done = [word], []
+    while forms and len(done) + len(forms) <= _BRACE_MAX:
+        w = forms.pop()
+        m = _BRACE.search(w)
+        if m and "," in m.group(1):
+            forms += [w[:m.start()] + alt + w[m.end():] for alt in m.group(1).split(",")]
+        else:
+            done.append(w)
+    return done + forms
+
+def _glob_hits(pattern: str) -> bool:
+    """True when a glob pattern could match a protected path, part by part."""
+    parts = pattern.lower().split("/")
+    for i, part in enumerate(parts):
+        if part and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
+            return True
+        if i and any(fnmatch.fnmatchcase(d, parts[i - 1]) and fnmatch.fnmatchcase(name, part)
+                     for d, name in _SENSITIVE_PAIRS):
+            return True
     return False
 
+# grep and rg read every file under the folder they are given, protected ones too: `grep -r . ~` prints ~/.ssh/id_rsa
+# without naming it. So a search of a home folder or the root is left to the model.
+_SEARCH_TOOL = re.compile(r"(?:e|f)?grep|rg|findstr|select-string|sls", re.IGNORECASE)
+_PATTERN_OPT = re.compile(r"-e|--regexp|-f|--file|-pattern", re.IGNORECASE)
+_VALUE_OPT = frozenset({"-g", "--glob", "--iglob", "--type-add", "-t", "--type", "--type-not", "--include", "--exclude",
+                        "--exclude-dir", "-m", "--max-count", "-A", "-B", "-C", "--context", "-d", "--directories",
+                        "-j", "--threads", "-M", "--max-columns", "-path", "-include", "-exclude"})
+_WHOLE_TREE = re.compile(r"~[\w.-]*/*|/+|/+(?:users|home)(?:/+[^/]+)?/*|/+root/*|[a-z]:/*(?:users(?:/+[^/]+)?/*)?",
+                         re.IGNORECASE)
+
+def _words(form: str) -> tuple[list[str], list[str]]:
+    """The arguments as the program gets them, split in two: the search pattern of grep, rg or findstr (a regex, not a
+    path: `grep 'rm -rf /' README.md` searches no folder), and the rest."""
+    try:
+        argv = shlex.split(form)
+    except ValueError:
+        argv = form.replace("'", "").replace('"', "").split()
+    if not argv or not _SEARCH_TOOL.fullmatch(argv[0]):
+        return [], argv
+    win = argv[0].lower() == "findstr"
+    pattern, rest = [], argv[:1]
+    given = any(_PATTERN_OPT.fullmatch(w) or (win and w.lower().startswith(("/c:", "/g:"))) for w in argv[1:])
+    words = iter(argv[1:])
+    for w in words:
+        if _PATTERN_OPT.fullmatch(w):
+            pattern.append(next(words, ""))
+        elif w in _VALUE_OPT or w.lower() in _VALUE_OPT:
+            rest += [w, next(words, "")]
+        elif not given and not pattern and not w.startswith("/" if win else "-"):
+            pattern.append(w)
+        else:
+            rest.append(w)
+    return pattern, rest
+
+def _glob_sensitive(form: str) -> bool:
+    """True when a glob in form, quoted or not, could match a protected path. An option's value counts on its own:
+    `--include=id_rs?`, `--glob=!id_rs?`, rg's `--type-add k:id_rs?` and an attached `-gid_rs?`."""
+    pattern, rest = _words(form)
+    for word in pattern + rest:          # the search pattern too: telling it from a path is only a guess
+        if not _GLOB_CHAR.search(word):
+            continue
+        for w in _brace_forms(word):
+            for piece in re.split(r"[=:,]", w):
+                piece = piece.lstrip("!")
+                if _glob_hits(piece) or (re.match(r"-[A-Za-z]", piece) and _glob_hits(piece[2:].lstrip("!"))):
+                    return True
+    return False
+
+def _searches_home(form: str) -> bool:
+    _, rest = _words(form)
+    return len(rest) > 1 and bool(_SEARCH_TOOL.fullmatch(rest[0])) and any(_WHOLE_TREE.fullmatch(w) for w in rest[1:])
+
 def _sensitive(text: str) -> bool:
-    """_SENSITIVE_PATH, or a glob that could expand to one of its paths."""
+    """_SENSITIVE_PATH, a glob that could match one of its paths, or a search of a whole home folder."""
     if _SENSITIVE_PATH.search(text):
         return True
     windows = _WIN_SEP.sub("/", text)
-    return _glob_sensitive(windows, _blank_quotes(windows) or windows)
+    return _glob_sensitive(windows) or _searches_home(windows)
 
 def _safe_single(raw: str) -> bool:
     raw = raw.strip()
@@ -330,7 +395,7 @@ def _safe_single(raw: str) -> bool:
         bare = form.replace("'", "").replace('"', "")
         if (blank is None or _SHELL_META.search(blank) or _CMD_VAR.search(form) or _RRN_SHAPE.search(form)
                 or any(rx.search(f) for rx in (_RISKY_FLAG, _SENSITIVE_PATH) for f in (form, bare))
-                or _glob_sensitive(form, blank)):
+                or _glob_sensitive(form) or _searches_home(form)):
             return False
     # `X=1 pytest`, `export A=b`: an assignment runs nothing, unless the name changes what runs next (PATH, LD_PRELOAD…)
     m = _ASSIGN_PREFIX.match(windows)

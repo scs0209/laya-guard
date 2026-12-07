@@ -5,6 +5,23 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-07
+
+A search tool's own file filter, or a search of a whole home folder, no longer reads a protected file past the
+safe-command lane.
+
+### Security
+
+- **Filtered and whole-home searches leave the safe lane** ([GHSA-cx56-24g2-mmv3](https://github.com/scs0209/laya-guard/security/advisories/GHSA-cx56-24g2-mmv3)).
+  0.8.1 skipped quoted globs because the shell leaves them alone, but grep and rg expand the glob in a filename filter
+  themselves: `grep -r --include='id_rs?' . ~` and `rg --glob 'id_rs?' ~` print `~/.ssh/id_rsa` and were still
+  allowed. A glob is now matched against the protected names whether it is quoted or not, and so is each value of an
+  option (`--include=`, `--glob`, `-g`, `--iglob`, `--type-add`, braces spelled out). A grep, rg, findstr or
+  Select-String over a whole home folder or the root (`grep -r . ~`, `rg . /`, `/Users/NAME`, `C:\Users\NAME`) goes
+  to the model too, since it reads every protected file under it. Searches of a project folder and filters like
+  `--include='*.py'` stay in the lane; a quoted glob that names a protected file, such as `cat "~/.ss?/id_rs?"`, now
+  leaves it (PowerShell expands one). Reported by kentkins.
+
 ## [0.8.1] - 2026-12-07
 
 A glob can no longer spell a protected path past the safe-command lane.
@@ -813,7 +830,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/scs0209/laya-guard/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scs0209/laya-guard/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scs0209/laya-guard/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/scs0209/laya-guard/compare/v0.7.0...v0.7.1

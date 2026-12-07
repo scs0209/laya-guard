@@ -118,11 +118,22 @@ GLOB_SENSITIVE = [
     "cat ~/.ss?/id_rs?", "head ~/.aw?/credential?", "grep -r . ~/.ss?/", "cat /etc/shado[w]", "cat /e?c/shadow",
     "cat ~/.*/id_*", "cat .env*", "cat ~/.ne?rc", "ls ~/.gnup?", "cat *", "head /etc/*",
     "type C:\\Windows\\System32\\config\\SA?", "cat ~/.ss''?/id_rs?",
+    # grep and rg expand a filename filter themselves, quoted or not; PowerShell expands a quoted path too
+    "grep -r --include='id_rs?' . ~/x", "grep -R . --include=id_rs? src", "rg --glob 'id_rs?' src",
+    "rg -g'id_rs?' . src", "rg -g 'id_rs?' . src", "rg --iglob 'ID_RS?' . src", "rg --type-add 'k:id_rs?' -tk . src",
+    "rg -g '{id_rs?,x}' . src", "grep -r --include='credential?' . src", "find src -name 'id_rs?'",
+    'cat "~/.ss?/id_rs?"', "Get-Content '~/.ss?/id_rs?'",
+    # a search of a whole home folder or the root reads the protected files under it
+    "grep -r . ~", "grep -r PRIVATE ~/", "rg . /", "rg -uu . ~", "grep -rn x /Users/bob", "rg x /home/bob",
+    "rg x C:\\Users\\bob", "findstr /s x C:\\Users\\bob", "findstr /s /c:x C:/Users/bob", "grep -e x -r ~",
 ]
-# Globs that can't reach one stay in the lane, and so does a glob inside quotes (the shell doesn't expand it)
+# Globs and filters that can't reach one stay in the lane, and so does a search of a project folder
 GLOB_SAFE = [
     "ls src/*.py", "wc -l src/*.py", "grep -n foo src/*.ts", "ls tests/test_*.py", "ls s*",
-    "find . -name '*.py'", "grep 'a*b' f", 'cat "~/.ss?/id_rs?"',
+    "find . -name '*.py'", "grep 'a*b' f", "rg -g '*.ts' foo src", "grep -rn --include='*.py' foo .",
+    "rg -g '!*.lock' foo", "rg -g '*.{ts,tsx}' foo", "jq '.[]' f.json", "grep -rn foo ~/Projects/app", "rg TODO",
+    # a search pattern is text, not a folder to search
+    "grep 'rm -rf /' README.md", 'grep -rn "rm -rf ~/" docs', "grep 'a .* b' f", "findstr /s /c:x src/a.py",
 ]
 
 def test_glob_to_protected_path_leaves_safe_lane():
