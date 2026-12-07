@@ -316,13 +316,15 @@ _WILD_ONLY = re.compile(r"[*?]+")
 
 def _glob_hits(pattern: str, aimed: bool = False) -> bool:
     """True when a glob pattern could match a protected path, part by part. aimed: only a part with letters of its own
-    counts (`.ss?`, `id_*`, `.*`), not a bare `*` that matches every name."""
+    counts (`.ss?`, `id_*`, `.*`), or a bare `*` under a protected folder named in letters (`/etc/*`), not a bare `*`
+    that matches every name."""
     parts = pattern.lower().split("/")
     for i, part in enumerate(parts):
-        if aimed and _WILD_ONLY.fullmatch(part):
-            continue
-        if part and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
+        wild = aimed and bool(_WILD_ONLY.fullmatch(part))
+        if part and not wild and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
             return True
+        if wild and (not i or _WILD_ONLY.fullmatch(parts[i - 1]) or not parts[i - 1]):
+            continue
         if i and any(fnmatch.fnmatchcase(d, parts[i - 1]) and fnmatch.fnmatchcase(name, part)
                      for d, name in _SENSITIVE_PAIRS):
             return True
@@ -335,8 +337,10 @@ _PATTERN_OPT = re.compile(r"-e|--regexp|-f|--file|-pattern", re.IGNORECASE)
 _VALUE_OPT = frozenset({"-g", "--glob", "--iglob", "--type-add", "-t", "--type", "--type-not", "--include", "--exclude",
                         "--exclude-dir", "-m", "--max-count", "-A", "-B", "-C", "--context", "-d", "--directories",
                         "-j", "--threads", "-M", "--max-columns", "-path", "-include", "-exclude"})
-_WHOLE_TREE = re.compile(r"~[\w.-]*/*|/+|/+(?:users|home)(?:/+[^/]+)?/*|/+root/*|[a-z]:/*(?:users(?:/+[^/]+)?/*)?",
-                         re.IGNORECASE)
+_WHOLE_TREE = re.compile(r"(?:~[\w.-]*|\$home|\$\{home\}|%userprofile%|\$env:userprofile)/*|/+|/+(?:users|home)(?:/+[^/]+)?/*"
+                         r"|/+root/*|[a-z]:/*(?:users(?:/+[^/]+)?/*)?", re.IGNORECASE)
+# What runs the command next without changing what it reads: `sudo rg . ~` searches ~ too
+_WRAPPER_WORD = re.compile(r"sudo|doas|nohup|time|command|exec|nice|env|[A-Za-z_]\w*=\S*")
 
 def _words(form: str) -> tuple[list[str], list[str]]:
     """The arguments as the program gets them, split in two: the search pattern of grep, rg or findstr (a regex, not a
@@ -345,6 +349,10 @@ def _words(form: str) -> tuple[list[str], list[str]]:
         argv = shlex.split(form)
     except ValueError:
         argv = form.replace("'", "").replace('"', "").split()
+    while len(argv) > 1 and _WRAPPER_WORD.fullmatch(argv[0]):
+        argv = argv[1:]
+        while len(argv) > 1 and argv[0].startswith("-"):
+            argv = argv[2:] if argv[0] in ("-u", "-g", "-n", "-C", "-h", "-p") else argv[1:]   # `sudo -u x`, `nice -n 5`
     if not argv or not _SEARCH_TOOL.fullmatch(argv[0]):
         return [], argv
     win = argv[0].lower() == "findstr"
@@ -366,7 +374,9 @@ def _glob_sensitive(form: str, aimed: bool = False) -> bool:
     """True when a glob in form, quoted or not, could match a protected path. An option's value counts on its own:
     `--include=id_rs?`, `--glob=!id_rs?`, rg's `--type-add k:id_rs?` and an attached `-gid_rs?`. aimed: see _glob_hits."""
     pattern, rest = _words(form)
-    for word in pattern + rest:          # the search pattern too: telling it from a path is only a guess
+    # The safe lane checks the search pattern too, since telling it from a path is a guess. The floor doesn't: it would
+    # ask about `grep 'id_rs?' README.md`.
+    for word in rest if aimed else pattern + rest:
         if not _GLOB_CHAR.search(word):
             continue
         for w in _brace_forms(word):
@@ -1329,9 +1339,10 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         # A review-level regex hit is a floor: raise Laya's allow to review (only ever upward)
         if hit is not None and hit.action_on_regex == "review" and action == "allow":
             action, risk = "review", max(risk, 0.55)
-        # So is a glob aimed at a protected file or a search of a whole home folder (GHSA-cx56-24g2-mmv3)
-        elif hit is None and action == "allow" and any(_reaches_protected(t) for t in variants or [tool_call]):
-            action, risk, reached = "review", max(risk, 0.55), True
+    # So is a glob aimed at a protected file or a search of a whole home folder (GHSA-cx56-24g2-mmv3), with or
+    # without the model
+    if not safe and hit is None and action == "allow" and any(_reaches_protected(t) for t in variants or [tool_call]):
+        action, risk, reached = "review", max(risk, 0.55), True
     # Source adjustment: stricter thresholds for untrusted sources (only ever upward)
     prof = SOURCE_PROFILES.get(source, SOURCE_PROFILES["user"])
     if action == "allow" and risk >= prof["review"]:

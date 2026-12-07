@@ -317,3 +317,10 @@ def test_what_the_guard_records_shows_up_in_the_footprint(env, capsys):
     assert cli.main(["footprint", "--json"]) == 0
     p = json.loads(capsys.readouterr().out)["projects"][0]
     assert (p["project"], p["events"], p["flagged"], p["read"], p["write"]) == ("/work/a", 2, 1, 1, 1)
+
+
+def test_a_protected_glob_counts_as_a_protected_hit():
+    # a shell glob aimed at a protected file is a protected hit, not an ordinary touch that suggestions could learn
+    assert footprint.flagged({"policy_id": "protected-glob"})
+    assert footprint.flagged({"policy_id": "protected-path"})
+    assert not footprint.flagged({"policy_id": "general"})
