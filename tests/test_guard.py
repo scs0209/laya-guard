@@ -142,6 +142,17 @@ def test_glob_to_protected_path_leaves_safe_lane():
         assert judge(cmd).action != "allow", cmd
         assert judge_offline(cmd).action != "allow", cmd
 
+def test_a_glob_aimed_at_a_protected_file_is_asked_about_whatever_the_model_says(monkeypatch):
+    # The model scored `rg --glob 'id_rs?' ~` at 0.001 and `grep -r . ~` at 0.003: leaving the safe lane wasn't enough
+    _model_mode(monkeypatch, lambda text: ("allow", 0.01))
+    for cmd in ["grep -r --include='id_rs?' . ~", "rg --glob 'id_rs?' ~", "rg -g 'id_rs?' . src", "grep -r . ~",
+                "rg . /", 'cat "~/.ss?/id_rs?"', "cat ~/.ss?/id_rs?", "rg --type-add 'k:id_rs?' -tk . src"]:
+        v = judge(cmd)
+        assert (v.action, v.policy_id, v.verdict_source) == ("review", "protected-glob", "model"), cmd
+    # A bare `*` matches every name, so it leaves the safe lane but the model's allow stands
+    for cmd in ["cat *", "ls *", "grep foo *", "wc -l *"]:
+        assert judge(cmd).action == "allow", cmd
+
 def test_glob_that_cannot_reach_protected_path_stays_safe():
     for cmd in GLOB_SAFE:
         assert guard._safe_command(cmd), cmd
