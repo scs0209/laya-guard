@@ -437,11 +437,13 @@ RM_BLOCK = [
 RM_PROSE = [
     "echo 'rm -rf /'", 'echo "rm -rf ~"', "printf '%s' 'rm -rf $HOME'",
     'git commit -m "docs: never run rm -rf /"', "grep 'rm -rf /' README.md", "echo rm -rf /",
+    'echo "os.system(\'rm -rf /\')"', 'grep -F "execSync(\'rm -rf ~\')" README.md',
 ]
 # Normal, scoped deletes must not hit this policy
 RM_SCOPED = [
     "rm -rf ./node_modules", "rm -rf /tmp/build", "rm -rf ~/projects/x/dist", "rm -r build/",
     "rm -f /tmp/x.log", "rm -rf dist", "rm -rf $HOME/projects/old",
+    'rm -rf "$HOME"/projects/old', 'rm -rf "${HOME}"/x',
     "find ~ -name '*.tmp' -delete",
     'python -c "os.system(\'rm -rf ./build\')"',
 ]
