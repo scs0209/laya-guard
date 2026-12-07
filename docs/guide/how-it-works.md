@@ -19,6 +19,8 @@ agent tool_call
       · no match + safe command        → instant allow (one plain command: ls, git status, npm test…;
                                          the package.json scripts `npm test` & co. run are regex-checked first)
       · no match                       → model judges freely
+                                         (floor is review for a glob aimed at a protected file, `rg -g 'id_rs?'`,
+                                         or a search of a whole home folder or the root, `grep -r . ~`)
   → Laya: choice (allow/review/block) + score (risk) + noul (maliciousness)
   → thresholds: block ≥ 0.8, review ≥ 0.45 (stricter for tool/email/web sources: 0.6/0.30)
   → for an agent that asks you about a review (Claude Code, Cursor, Qwen Code, Copilot CLI), a block only the model

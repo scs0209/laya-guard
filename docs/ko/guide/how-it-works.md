@@ -18,6 +18,8 @@
       · 미매칭 + 안전 명령            → 즉시 허용 (단일 일반 명령: ls, git status, npm test…;
                                         npm test 등이 실행할 package.json 스크립트는 먼저 정규식 검사)
       · 미매칭                        → 모델이 자유롭게 심판
+                                        (보호 파일을 노린 글롭 `rg -g 'id_rs?'`나 홈·루트 전체 검색
+                                        `grep -r . ~`은 하한이 review)
   → Laya: choice(허용/검토/차단) + score(위험도) + noul(악의성)
   → 임계값: block ≥ 0.8, review ≥ 0.45 (tool/email/web 출처는 더 엄격: 0.6/0.30)
   → 검토를 사람에게 묻는 에이전트(Claude Code, Cursor, Qwen Code, Copilot CLI)에서는 모델(또는 그 대체
