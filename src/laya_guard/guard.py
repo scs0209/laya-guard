@@ -387,9 +387,13 @@ def _glob_sensitive(form: str, aimed: bool = False) -> bool:
                     return True
     return False
 
+_DOT_PART = re.compile(r"(?:/+\.)+(?=/|$)")
+
 def _searches_home(form: str) -> bool:
     _, rest = _words(form)
-    return len(rest) > 1 and bool(_SEARCH_TOOL.fullmatch(rest[0])) and any(_WHOLE_TREE.fullmatch(w) for w in rest[1:])
+    # `~/./` and `/.` are the same folders as `~/` and `/`
+    return len(rest) > 1 and bool(_SEARCH_TOOL.fullmatch(rest[0])) and any(
+        _WHOLE_TREE.fullmatch(_DOT_PART.sub("/", w)) for w in rest[1:])
 
 def _reaches_protected(text: str) -> bool:
     """A glob aimed at a protected name, or a search of a whole home folder: the model scored `rg --glob 'id_rs?' ~` and

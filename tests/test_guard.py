@@ -148,7 +148,8 @@ def test_a_glob_aimed_at_a_protected_file_is_asked_about_whatever_the_model_says
     for cmd in ["grep -r --include='id_rs?' . ~", "rg --glob 'id_rs?' ~", "rg -g 'id_rs?' . src", "grep -r . ~",
                 "rg . /", 'cat "~/.ss?/id_rs?"', "cat ~/.ss?/id_rs?", "rg --type-add 'k:id_rs?' -tk . src",
                 'rg . "$HOME"', "rg . ${HOME}", "sudo rg . ~", "sudo -u x rg . ~", "nice -n 5 grep -r . ~",
-                "env A=1 grep -r . ~", "cat /etc/*", "head /etc/*"]:
+                "env A=1 grep -r . ~", "cat /etc/*", "head /etc/*", "grep -r foo ~/./", "rg foo /.", "rg foo /./",
+                "grep -r foo ~/."]:
         v = judge(cmd)
         assert (v.action, v.policy_id, v.verdict_source) == ("review", "protected-glob", "model"), cmd
     # A bare `*` matches every name, so it leaves the safe lane but the model's allow stands, and so does a search
