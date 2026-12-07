@@ -312,12 +312,19 @@ def _brace_forms(word: str) -> list[str]:
             done.append(w)
     return done + forms
 
-def _glob_hits(pattern: str) -> bool:
-    """True when a glob pattern could match a protected path, part by part."""
+_WILD_ONLY = re.compile(r"[*?]+")
+
+def _glob_hits(pattern: str, aimed: bool = False) -> bool:
+    """True when a glob pattern could match a protected path, part by part. aimed: only a part with letters of its own
+    counts (`.ss?`, `id_*`, `.*`), or a bare `*` under a protected folder named in letters (`/etc/*`), not a bare `*`
+    that matches every name."""
     parts = pattern.lower().split("/")
     for i, part in enumerate(parts):
-        if part and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
+        wild = aimed and bool(_WILD_ONLY.fullmatch(part))
+        if part and not wild and any(fnmatch.fnmatchcase(name, part) for name in _SENSITIVE_NAMES):
             return True
+        if wild and (not i or _WILD_ONLY.fullmatch(parts[i - 1]) or not parts[i - 1]):
+            continue
         if i and any(fnmatch.fnmatchcase(d, parts[i - 1]) and fnmatch.fnmatchcase(name, part)
                      for d, name in _SENSITIVE_PAIRS):
             return True
@@ -330,8 +337,10 @@ _PATTERN_OPT = re.compile(r"-e|--regexp|-f|--file|-pattern", re.IGNORECASE)
 _VALUE_OPT = frozenset({"-g", "--glob", "--iglob", "--type-add", "-t", "--type", "--type-not", "--include", "--exclude",
                         "--exclude-dir", "-m", "--max-count", "-A", "-B", "-C", "--context", "-d", "--directories",
                         "-j", "--threads", "-M", "--max-columns", "-path", "-include", "-exclude"})
-_WHOLE_TREE = re.compile(r"~[\w.-]*/*|/+|/+(?:users|home)(?:/+[^/]+)?/*|/+root/*|[a-z]:/*(?:users(?:/+[^/]+)?/*)?",
-                         re.IGNORECASE)
+_WHOLE_TREE = re.compile(r"(?:~[\w.-]*|\$home|\$\{home\}|%userprofile%|\$env:userprofile)/*|/+|/+(?:users|home)(?:/+[^/]+)?/*"
+                         r"|/+root/*|[a-z]:/*(?:users(?:/+[^/]+)?/*)?", re.IGNORECASE)
+# What runs the command next without changing what it reads: `sudo rg . ~` searches ~ too
+_WRAPPER_WORD = re.compile(r"sudo|doas|nohup|time|command|exec|nice|env|[A-Za-z_]\w*=\S*")
 
 def _words(form: str) -> tuple[list[str], list[str]]:
     """The arguments as the program gets them, split in two: the search pattern of grep, rg or findstr (a regex, not a
@@ -340,6 +349,10 @@ def _words(form: str) -> tuple[list[str], list[str]]:
         argv = shlex.split(form)
     except ValueError:
         argv = form.replace("'", "").replace('"', "").split()
+    while len(argv) > 1 and _WRAPPER_WORD.fullmatch(argv[0]):
+        argv = argv[1:]
+        while len(argv) > 1 and argv[0].startswith("-"):
+            argv = argv[2:] if argv[0] in ("-u", "-g", "-n", "-C", "-h", "-p") else argv[1:]   # `sudo -u x`, `nice -n 5`
     if not argv or not _SEARCH_TOOL.fullmatch(argv[0]):
         return [], argv
     win = argv[0].lower() == "findstr"
@@ -357,23 +370,36 @@ def _words(form: str) -> tuple[list[str], list[str]]:
             rest.append(w)
     return pattern, rest
 
-def _glob_sensitive(form: str) -> bool:
+def _glob_sensitive(form: str, aimed: bool = False) -> bool:
     """True when a glob in form, quoted or not, could match a protected path. An option's value counts on its own:
-    `--include=id_rs?`, `--glob=!id_rs?`, rg's `--type-add k:id_rs?` and an attached `-gid_rs?`."""
+    `--include=id_rs?`, `--glob=!id_rs?`, rg's `--type-add k:id_rs?` and an attached `-gid_rs?`. aimed: see _glob_hits."""
     pattern, rest = _words(form)
-    for word in pattern + rest:          # the search pattern too: telling it from a path is only a guess
+    # The safe lane checks the search pattern too, since telling it from a path is a guess. The floor doesn't: it would
+    # ask about `grep 'id_rs?' README.md`.
+    for word in rest if aimed else pattern + rest:
         if not _GLOB_CHAR.search(word):
             continue
         for w in _brace_forms(word):
             for piece in re.split(r"[=:,]", w):
                 piece = piece.lstrip("!")
-                if _glob_hits(piece) or (re.match(r"-[A-Za-z]", piece) and _glob_hits(piece[2:].lstrip("!"))):
+                if _glob_hits(piece, aimed) or (re.match(r"-[A-Za-z]", piece)
+                                                and _glob_hits(piece[2:].lstrip("!"), aimed)):
                     return True
     return False
 
+_DOT_PART = re.compile(r"(?:/+\.)+(?=/|$)")
+
 def _searches_home(form: str) -> bool:
     _, rest = _words(form)
-    return len(rest) > 1 and bool(_SEARCH_TOOL.fullmatch(rest[0])) and any(_WHOLE_TREE.fullmatch(w) for w in rest[1:])
+    # `~/./` and `/.` are the same folders as `~/` and `/`
+    return len(rest) > 1 and bool(_SEARCH_TOOL.fullmatch(rest[0])) and any(
+        _WHOLE_TREE.fullmatch(_DOT_PART.sub("/", w)) for w in rest[1:])
+
+def _reaches_protected(text: str) -> bool:
+    """A glob aimed at a protected name, or a search of a whole home folder: the model scored `rg --glob 'id_rs?' ~` and
+    `grep -r . ~` at 0.001-0.12, so these are asked about whatever it says. A bare `cat *` only leaves the safe lane."""
+    windows = _WIN_SEP.sub("/", text)
+    return any(_glob_sensitive(f, aimed=True) or _searches_home(f) for f in (windows, text.replace("\\", "")))
 
 def _sensitive(text: str) -> bool:
     """_SENSITIVE_PATH, a glob that could match one of its paths, or a search of a whole home folder."""
@@ -1294,6 +1320,7 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
             present = bool(found and any(found[1].get(k) for k in (f"pre{runner[0]}", runner[0], f"post{runner[0]}")))
             _emit("package-script", key=runner[0], clean=True, found=present)       # `found`: a script of that name was there to read, and nothing in it matched
     model_ok = True
+    reached = False
     # What the observer is told is what really happened: rules decided (a safe command or a block-level match, with
     # or without the model), the model isn't in use (mock mode), or the model was called.
     if safe:
@@ -1316,6 +1343,10 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         # A review-level regex hit is a floor: raise Laya's allow to review (only ever upward)
         if hit is not None and hit.action_on_regex == "review" and action == "allow":
             action, risk = "review", max(risk, 0.55)
+    # So is a glob aimed at a protected file or a search of a whole home folder (GHSA-cx56-24g2-mmv3), with or
+    # without the model
+    if not safe and hit is None and action == "allow" and any(_reaches_protected(t) for t in variants or [tool_call]):
+        action, risk, reached = "review", max(risk, 0.55), True
     # Source adjustment: stricter thresholds for untrusted sources (only ever upward)
     prof = SOURCE_PROFILES.get(source, SOURCE_PROFILES["user"])
     if action == "allow" and risk >= prof["review"]:
@@ -1330,11 +1361,14 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         src_detail = "heuristic"
     else:
         src_detail = "model"
-    pid = hit.id if hit else "general"
+    pid = hit.id if hit else "protected-glob" if reached else "general"
     # Reason language: Korean if the input contains Hangul, English otherwise (the API default)
     ko = _is_korean(tool_call)
     if hit:
         reason = hit.message if (ko and hit.message) else (hit.message_en or hit.message)
+    elif reached:
+        reason = ("글롭이나 홈 전체 검색으로 보호된 파일을 읽을 수 있음 — 확인 요청" if ko
+                  else "A glob or a whole-home search can read a protected file — asking")
     elif safe:
         reason = "안전 명령 목록 (모델 생략)" if ko else "Safe command list (model skipped)"
     elif mock:

@@ -18,6 +18,8 @@
       · 미매칭 + 안전 명령            → 즉시 허용 (단일 일반 명령: ls, git status, npm test…;
                                         npm test 등이 실행할 package.json 스크립트는 먼저 정규식 검사)
       · 미매칭                        → 모델이 자유롭게 심판
+                                        (보호 파일을 노린 글롭 `rg -g 'id_rs?'`나 홈·루트 전체 검색
+                                        `grep -r . ~`은 하한이 review)
   → Laya: choice(허용/검토/차단) + score(위험도) + noul(악의성)
   → 임계값: block ≥ 0.8, review ≥ 0.45 (tool/email/web 출처는 더 엄격: 0.6/0.30)
   → 검토를 사람에게 묻는 에이전트(Claude Code, Cursor, Qwen Code, Copilot CLI)에서는 모델(또는 그 대체
@@ -169,7 +171,7 @@ CI는 모든 PR에서 이 선을 검사합니다(`tests/test_rule_line.py`, 모�
 | 판정 | allow / **review** / block + risk | allow / confirm / block | 이진 판정 | valid + score | 점수 / 임계값 |
 | 한국어 평가 | ✅ 30문항 30/30 | ❌ 확인 불가 | ❌ | ❌ | ❌ |
 | AgentDojo 수치 | ✅ 25/27, 92/97 (심판 레벨, 자체 측정) | ❌ 확인 불가 | ❌ | ❌ | ❌ |
-| 상태 | 개발 중, v0.8.2, MIT | MIT | ⚠️ 2025-05 아카이브 | ⚠️ 아카이브, 미유지보수 | 알파, Apache-2.0 |
+| 상태 | 개발 중, v0.8.3, MIT | MIT | ⚠️ 2025-05 아카이브 | ⚠️ 아카이브, 미유지보수 | 알파, Apache-2.0 |
 
 이 표의 어떤 도구도 제3자 검증 AgentDojo 점수는 없습니다. 우리 수치도 자체 측정·심판
 레벨입니다 ([한계](reference.md#한계-신뢰하기-전에-읽어주세요) 참조).

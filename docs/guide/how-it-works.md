@@ -19,6 +19,8 @@ agent tool_call
       · no match + safe command        → instant allow (one plain command: ls, git status, npm test…;
                                          the package.json scripts `npm test` & co. run are regex-checked first)
       · no match                       → model judges freely
+                                         (floor is review for a glob aimed at a protected file, `rg -g 'id_rs?'`,
+                                         or a search of a whole home folder or the root, `grep -r . ~`)
   → Laya: choice (allow/review/block) + score (risk) + noul (maliciousness)
   → thresholds: block ≥ 0.8, review ≥ 0.45 (stricter for tool/email/web sources: 0.6/0.30)
   → for an agent that asks you about a review (Claude Code, Cursor, Qwen Code, Copilot CLI), a block only the model
@@ -196,7 +198,7 @@ Most guardrails scan **prompt text**. laya-guard sits one step later: it judges 
 | Verdict | allow / **review** / block + risk | allow / confirm / block | binary detected | valid + score | scores / thresholds |
 | Korean evaluation | ✅ 30-case set, 30/30 | ❌ none verified | ❌ | ❌ | ❌ |
 | AgentDojo numbers | ✅ 25/27, 92/97 (judge-level, self-reported) | ❌ none verified | ❌ | ❌ | ❌ |
-| Status | active, v0.8.2, MIT | MIT | ⚠️ archived May 2025 | ⚠️ archived, unmaintained | alpha, Apache-2.0 |
+| Status | active, v0.8.3, MIT | MIT | ⚠️ archived May 2025 | ⚠️ archived, unmaintained | alpha, Apache-2.0 |
 
 No verified third-party AgentDojo score exists for any tool in this table —
 ours is self-reported and judge-level (see [Limitations](reference.md#limitations-read-before-trusting-it)).

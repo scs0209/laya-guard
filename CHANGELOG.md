@@ -5,6 +5,20 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-07
+
+A glob aimed at a protected file, or a search of a whole home folder, is asked about even when the model allows it.
+
+### Security
+
+- **Protected-file globs and whole-home searches are always asked about** ([GHSA-cx56-24g2-mmv3](https://github.com/scs0209/laya-guard/security/advisories/GHSA-cx56-24g2-mmv3)).
+  0.8.2 took these commands out of the safe lane, but the model then allowed them online: it scored
+  `rg --glob 'id_rs?' ~` at 0.001, `grep -r --include='id_rs?' . ~` at 0.12 and `grep -r . ~` at 0.003. A command
+  with a glob that has letters of its own and matches a protected name (`id_rs?`, `.ss?`, `.*`), or a grep, rg,
+  findstr or Select-String over a home folder or the root, now gets at least review (policy `protected-glob`), like
+  the original PoC. A bare `*` (`cat *`, `ls *`, `grep foo *`) still leaves the safe lane but keeps the model's
+  verdict.
+
 ## [0.8.2] - 2026-12-07
 
 A search tool's own file filter, or a search of a whole home folder, no longer reads a protected file past the
@@ -830,7 +844,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.3...HEAD
+[0.8.3]: https://github.com/scs0209/laya-guard/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/scs0209/laya-guard/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scs0209/laya-guard/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/scs0209/laya-guard/compare/v0.7.1...v0.8.0

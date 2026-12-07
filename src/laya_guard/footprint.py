@@ -83,8 +83,9 @@ def touched(e: dict) -> bool:
 
 
 def flagged(e: dict) -> bool:
-    """The access hit a protected-path rule (hook and shell events say so in policy_id, OS events in `would`)."""
-    return e.get("policy_id") == "protected-path" or bool(e.get("would"))
+    """The access hit a protected-path rule (hook and shell events say so in policy_id, OS events in `would`). A shell
+    glob aimed at a protected file, or a search of a whole home folder, counts too (protected-glob)."""
+    return e.get("policy_id") in ("protected-path", "protected-glob") or bool(e.get("would"))
 
 
 @lru_cache(maxsize=2048)
