@@ -1098,5 +1098,17 @@
  "rewrites_blocked:21": {
   "command": "rm -rf ／",
   "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:22": {
+  "command": "python -c \"import os;os.system('rm -rf /')\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:23": {
+  "command": "node -e \"require('child_process').execSync('rm -rf ~')\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:24": {
+  "command": "find ~ -type f -delete",
+  "rule": "block:destructive-fs"
  }
 }

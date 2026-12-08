@@ -5,6 +5,10 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
+
 ## [0.8.3] - 2026-12-07
 
 A glob aimed at a protected file, or a search of a whole home folder, is asked about even when the model allows it.

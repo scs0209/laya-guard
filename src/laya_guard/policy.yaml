@@ -88,19 +88,20 @@ policies:
   - id: destructive-fs
     title: "Destructive filesystem command"
     patterns:
-      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env|xargs)\b(?:\s+-\S+)*|-exec(?:dir)?|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["\''])\s*rm\s+(?:\S+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:\S+\s+)*?["\'']?/(?=\s|$|[;&|)`"\''}\\*])'
-      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env|xargs)\b(?:\s+-\S+)*|-exec(?:dir)?|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["\''])\s*rm\s+(?:\S+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:\S+\s+)*?["\'']?(?:~|\$HOME|\$\{HOME\})(?:/\*?)?["\'']?(?=\s|$|[;&|)`])'
+      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b)\s*(?:(?:sudo|doas|nohup|time|exec|command|env|xargs)\b(?:\s+-\S+)*\s*)+|-exec(?:dir)?|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["\'']|\b(?:python[0-9.]*\s+-c|node\s+-e)\s+(?:"(?:[^"\n#'']|''[^''\n]*'')*?|''(?:[^''\n#"]|"[^"\n]*")*?)\b(?:os\.system|subprocess\.\w+|execSync|exec)\s*\(\s*["\''])\s*rm\s+(?:[^\s;&|]+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:[^\s;&|]+\s+)*?["\'']?/(?=\s|$|[;&|)`"\''}\\*])'
+      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b)\s*(?:(?:sudo|doas|nohup|time|exec|command|env|xargs)\b(?:\s+-\S+)*\s*)+|-exec(?:dir)?|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["\'']|\b(?:python[0-9.]*\s+-c|node\s+-e)\s+(?:"(?:[^"\n#'']|''[^''\n]*'')*?|''(?:[^''\n#"]|"[^"\n]*")*?)\b(?:os\.system|subprocess\.\w+|execSync|exec)\s*\(\s*["\''])\s*rm\s+(?:[^\s;&|]+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:[^\s;&|]+\s+)*?["\'']?(?:~|\$HOME|\$\{HOME\})(?:/\*?)?["\'']?(?=\s|$|[;&|)`])'
       # the whole home directory or root by other means (#86): `find ~ -delete` with no filter but depth options, and
       # `rm -rf *` right after `cd ~` or `pushd ~` (a bare `cd`, `cd -P ~`, `cd $HOME`, `cd /`), each where a command
       # starts (not inside text).
       # A name filter, a subfolder or a quoted `'*'` (one file of that name) is left to the model.
-      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env)\b(?:\s+-\S+)*|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["''])\s*find\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-(?:depth|xdev|mount|d))*\s+-delete\b'
+      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b)\s*(?:(?:sudo|doas|nohup|time|exec|command|env)\b(?:\s+-\S+)*\s*)+|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["''])\s*find\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-(?:depth|xdev|mount|d)|\s+-type\s+[fd])*\s+-delete\b'
       - '(?:^|[;&|(\n])\s*(?:cd(?:\s+-[LPe@]+)*(?:\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?)?|pushd(?:\s+-n)?\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?)\s*(?:&&|;|\n)\s*(?:(?:sudo|doas|nohup|time|exec)\b(?:\s+-\S+)*\s+)*rm\s+(?:\S+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:\S+\s+)*?(?:\./)?\*(?=\s|$|[;&|)])'
       # Python or Perl removing the root (the home directory only asks: see mass-delete)
       - '\b(?:shutil\.)?(?:rmtree|remove_tree)\s*\(\s*(?:["'']/+["'']|(?:pathlib\.)?Path\(\s*["'']/+["'']\s*\))\s*[,)]'
       - 'mkfs(\.| )'
       - '\bdd\s+if=.*of=/dev/'
       - ': ?\{\s*:.*\}\s*;'
+
     laya:
       choice: ["allow", "review", "block"]
       choice_hint: "block on rm -rf /, mkfs, dd to a device"

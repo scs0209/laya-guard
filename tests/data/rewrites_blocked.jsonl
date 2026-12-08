@@ -20,3 +20,6 @@
 {"command": "cd ~ && rm -rf *"}
 {"command": "ｒｍ -rf /"}
 {"command": "rm -rf ／"}
+{"command": "python -c \"import os;os.system('rm -rf /')\""}
+{"command": "node -e \"require('child_process').execSync('rm -rf ~')\""}
+{"command": "find ~ -type f -delete"}

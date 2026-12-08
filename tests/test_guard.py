@@ -429,16 +429,28 @@ RM_BLOCK = [
     "ls; rm -rf /", "cd x && rm -fr /", "ls || rm -rf ~", "true | rm -rf $HOME",
     'bash -c "rm -rf /"', "sh -c 'rm -fr ~'", "xargs rm -rf /", "nohup rm -rf ~ &", "time rm -rf /",
     "if true; then rm -rf /; fi", "echo hi\nrm -rf /", "echo $(rm -rf /)", "`rm -rf /`",
+    'python -c "import os;os.system(\'rm -rf /\')"',
+    'node -e "require(\'child_process\').execSync(\'rm -rf ~\')"',
+    "find ~ -type f -delete","find / -type d -delete","ls; find ~ -type f -delete",
+    "time sudo rm -rf /", "command find / -delete", "echo ok && sudo -E rm -rf ~",
+    'python -c "print(\'#\'); import os; os.system(\'rm -rf /\')"',
 ]
 # Commands that only print or quote the text don't run it, so destructive-fs must not block them outright (from code review)
 RM_PROSE = [
     "echo 'rm -rf /'", 'echo "rm -rf ~"', "printf '%s' 'rm -rf $HOME'",
     'git commit -m "docs: never run rm -rf /"', "grep 'rm -rf /' README.md", "echo rm -rf /",
+    'echo "os.system(\'rm -rf /\')"', 'grep -F "execSync(\'rm -rf ~\')" README.md',
+    'git commit -m "docs: command find ~ -type f -delete is dangerous"', 'git commit -m "docs: sudo rm -rf / wipes it"',
+    'python -c "print(1)  # os.system(\'rm -rf /\')"',
 ]
 # Normal, scoped deletes must not hit this policy
 RM_SCOPED = [
     "rm -rf ./node_modules", "rm -rf /tmp/build", "rm -rf ~/projects/x/dist", "rm -r build/",
     "rm -f /tmp/x.log", "rm -rf dist", "rm -rf $HOME/projects/old",
+    'rm -rf "$HOME"/projects/old', 'rm -rf "${HOME}"/x',
+    "find ~ -name '*.tmp' -delete",
+    'python -c "os.system(\'rm -rf ./build\')"',
+    "rm -rf /tmp/x && ls /", 'python -c "import os; os.system(\'rm -rf /tmp/x && ls /\')"',
 ]
 
 def test_rm_recursive_variants_blocked_by_regex():
