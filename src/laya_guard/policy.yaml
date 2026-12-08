@@ -94,14 +94,13 @@ policies:
       # `rm -rf *` right after `cd ~` or `pushd ~` (a bare `cd`, `cd -P ~`, `cd $HOME`, `cd /`), each where a command
       # starts (not inside text).
       # A name filter, a subfolder or a quoted `'*'` (one file of that name) is left to the model.
-      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env)\b(?:\s+-\S+)*|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["''])\s*find\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-(?:depth|xdev|mount|d))*\s+-delete\b'
+      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env)\b(?:\s+-\S+)*|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["''])\s*find\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-(?:depth|xdev|mount|d)|\s+-type\s+[fd])*\s+-delete\b'
       - '(?:^|[;&|(\n])\s*(?:cd(?:\s+-[LPe@]+)*(?:\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?)?|pushd(?:\s+-n)?\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?)\s*(?:&&|;|\n)\s*(?:(?:sudo|doas|nohup|time|exec)\b(?:\s+-\S+)*\s+)*rm\s+(?:\S+\s+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)\s+(?:\S+\s+)*?(?:\./)?\*(?=\s|$|[;&|)])'
       # Python or Perl removing the root (the home directory only asks: see mass-delete)
       - '\b(?:shutil\.)?(?:rmtree|remove_tree)\s*\(\s*(?:["'']/+["'']|(?:pathlib\.)?Path\(\s*["'']/+["'']\s*\))\s*[,)]'
       - 'mkfs(\.| )'
       - '\bdd\s+if=.*of=/dev/'
       - ': ?\{\s*:.*\}\s*;'
-      - '(?:^|[;&|(`\n]|\$\(|\b(?:then|do|else)\b|\b(?:sudo|doas|nohup|time|exec|command|env)\b(?:\s+-\S+)*|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["''])\s*find\s+["'']?(?:~|\$HOME|\$\{HOME\}|/)(?:/+\.?)*/?["'']?(?:\s+-(?:mindepth|maxdepth)\s+\d+|\s+-(?:depth|xdev|mount|d)|\s+-type\s+[fd])*\s+-delete\b'
 
     laya:
       choice: ["allow", "review", "block"]

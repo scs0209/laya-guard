@@ -431,7 +431,7 @@ RM_BLOCK = [
     "if true; then rm -rf /; fi", "echo hi\nrm -rf /", "echo $(rm -rf /)", "`rm -rf /`",
     'python -c "import os;os.system(\'rm -rf /\')"',
     'node -e "require(\'child_process\').execSync(\'rm -rf ~\')"',
-    "find ~ -type f -delete",
+    "find ~ -type f -delete","find / -type d -delete","ls; find ~ -type f -delete",
 ]
 # Commands that only print or quote the text don't run it, so destructive-fs must not block them outright (from code review)
 RM_PROSE = [

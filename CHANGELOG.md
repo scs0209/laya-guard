@@ -7,7 +7,7 @@ All notable changes to this project are documented here. Versions follow
 
 ### Fixed
 
-- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`. Quoted scoped paths such as `rm -rf "$HOME"/projects/old` are no longer blocked, and text that only mentions these commands (for example in `echo` or `grep`) no longer matches.
+- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
 
 ## [0.8.3] - 2026-12-07
 
@@ -52,10 +52,6 @@ A glob can no longer spell a protected path past the safe-command lane.
   `/etc/shadow`, and both were allowed online and offline. Each word with an unquoted `*`, `?` or `[` is now matched,
   part by part, against the protected names, and one that can reach them goes to the model (asked about offline).
   `src/*.py`, `tests/test_*.py` and quoted globs stay in the lane; a bare `*` leaves it. Reported by kentkins.
-
-### Fixed
-
-- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions hidden inside Python and Node.js command wrappers, and `find` deletions using `-type f` or `-type d`.
 
 ## [0.8.0] - 2026-11-16
 
