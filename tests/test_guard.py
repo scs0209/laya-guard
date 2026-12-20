@@ -542,6 +542,17 @@ def test_code_and_wrapper_variants_blocked_by_regex():
         v = guard.judge_offline(cmd)
         assert (v.action, v.policy_id) == ("block", "destructive-fs"), cmd
 
+def test_repeated_sudo_options_stay_fast():
+    # an option's value and the next option can't both read the same word, or `sudo -u -u … x` and
+    # `python -XX -XX … x` take exponential time
+    import time
+    for cmd in ("sudo " + "-u " * 200 + "x", "sudo " + "--user " * 200 + "x", "python " + "-XX " * 200 + "x",
+                "sh -c 'python " + "-XX " * 200 + "x'"):
+        for check in (guard.judge_offline, guard.policy_matches):
+            t = time.perf_counter()
+            check(cmd)
+            assert time.perf_counter() - t < 2, (check.__name__, cmd[:20])
+
 def test_code_lookalikes_not_flagged_destructive():
     for cmd in CODE_NOT_DESTRUCTIVE:
         assert "destructive-fs" not in [p.id for p in guard.policy_matches(cmd)], cmd

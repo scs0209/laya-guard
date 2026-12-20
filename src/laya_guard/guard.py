@@ -248,7 +248,7 @@ def _shell_form(text: str) -> str:
 _CODE_ARG = re.compile(
     r"""(?:^|[;&|(`\n]|\$\(|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["']"""
     r"""|\b(?:sudo|doas|env|exec|time|nohup|command|xargs)\b[^;&|\n`'"#]*?\s)\s*"""
-    r"""(?:[\w.~/-]*/)?(?P<lang>python[0-9.]*|node|nodejs)(?:\s+(?:-[XW]\s*[^\s-]\S*|-[A-Za-z]+))*?\s+-(?:c|e|-eval)\s*"""
+    r"""(?:[\w.~/-]*/)?(?P<lang>python[0-9.]*|node|nodejs)(?:\s+(?:-[XW]\s+[^\s-]\S*|-[A-Za-z]+))*?\s+-(?:c|e|-eval)\s*"""
     r"""(?P<arg>"(?:[^"\\]|\\.)*"|'[^']*')""", re.S)
 _PY_LIT = re.compile(r"""[rRbBuUfF]{0,2}(?:'''.*?'''|\"\"\".*?\"\"\"|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")""", re.S)
 _JS_LIT = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`""", re.S)
