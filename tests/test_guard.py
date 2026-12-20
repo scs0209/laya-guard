@@ -434,6 +434,18 @@ RM_BLOCK = [
     "find ~ -type f -delete","find / -type d -delete","ls; find ~ -type f -delete",
     "time sudo rm -rf /", "command find / -delete", "echo ok && sudo -E rm -rf ~",
     'python -c "print(\'#\'); import os; os.system(\'rm -rf /\')"',
+    # #114: what python -c and node -e code runs, read out of the code: argv lists, f-strings, find and cd inside a
+    # wrapper, a shell given argv; and find with an action before -delete, sudo's -u USER, a start path through `..`
+    'python -c "import subprocess; subprocess.run([\'rm\',\'-rf\',\'/\'])"',
+    'node -e "require(\'child_process\').spawnSync(\'rm\',[\'-rf\',\'/\'])"',
+    'python -c "import os; os.system(f\'rm -rf /\')"',
+    'python -c "import os; os.system(\'find / -type f -delete\')"',
+    'python -c "import os; os.system(\'cd ~ && rm -rf *\')"',
+    'python3 -c "import subprocess; subprocess.run(\'rm -rf /\', shell=True)"',
+    'python -c "import subprocess; subprocess.run([\'bash\', \'-c\', \'rm -rf ~\'])"',
+    'node -e "require(\'child_process\').spawn(\'sh\', [\'-c\', \'cd ~ && rm -rf *\'])"',
+    "find / -type f -print -delete", "sudo -u root find / -type f -delete", "find /.. -type f -delete",
+    "sudo -u root rm -rf /", "find ~/.. -delete",
 ]
 # Commands that only print or quote the text don't run it, so destructive-fs must not block them outright (from code review)
 RM_PROSE = [
@@ -442,6 +454,9 @@ RM_PROSE = [
     'echo "os.system(\'rm -rf /\')"', 'grep -F "execSync(\'rm -rf ~\')" README.md',
     'git commit -m "docs: command find ~ -type f -delete is dangerous"', 'git commit -m "docs: sudo rm -rf / wipes it"',
     'python -c "print(1)  # os.system(\'rm -rf /\')"',
+    # #114: without shell=True subprocess runs the whole string as one program's name, which doesn't exist
+    'python -c "import subprocess; subprocess.run(\'rm -rf /\')"',
+    'node -e "// execSync(\'rm -rf /\')"', 'python -c "print(\'subprocess.run([\\\'rm\\\', \\\'-rf\\\', \\\'/\\\'])\')"',
 ]
 # Normal, scoped deletes must not hit this policy
 RM_SCOPED = [
@@ -451,6 +466,10 @@ RM_SCOPED = [
     "find ~ -name '*.tmp' -delete",
     'python -c "os.system(\'rm -rf ./build\')"',
     "rm -rf /tmp/x && ls /", 'python -c "import os; os.system(\'rm -rf /tmp/x && ls /\')"',
+    'python -c "import subprocess; subprocess.run([\'rm\', \'-rf\', \'build\'])"',
+    'node -e "require(\'child_process\').spawnSync(\'rm\', [\'-rf\', \'/tmp/x\'])"',
+    "find . -name '*.pyc' -print -delete", "sudo -u deploy find /var/app/tmp -type f -delete", "find ~/.cache -delete",
+    "find /x.. -delete",
 ]
 
 def test_rm_recursive_variants_blocked_by_regex():

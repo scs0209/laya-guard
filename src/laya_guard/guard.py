@@ -94,13 +94,15 @@ def is_mock() -> bool:
         return True
 
 def _regex_hit(text: str) -> Policy | None:
-    """The policy whose regexes match text, or the form the shell runs it as (_shell_form); a block outranks a review."""
+    """The policy whose regexes match text, the form the shell runs it as (_shell_form) or a command code in it runs
+    (_embedded_forms); a block outranks a review."""
     _ensure()
     assert _policies is not None
     forms = [text]
     form = _shell_form(text)
     if form != text:
         forms.append(form)
+    forms += [f for f in _embedded_forms(text) if f not in forms]     # what python -c and node -e code runs (#114)
     first_review = None
     for pol in _policies:
         if any(rx.search(f) for rx in pol.compiled for f in forms):
@@ -227,6 +229,122 @@ def _shell_form(text: str) -> str:
             text = _VAR_REF.sub(value, text)
         text = _XARGS.sub(_xargs_run, text)
     return text
+
+# `python -c CODE` and `node -e CODE` run a command when CODE hands one to a shell or starts a program, and the regexes
+# only knew a few spellings of that (#111), so `subprocess.run(['rm','-rf','/'])`, `os.system(f'rm -rf /')` or
+# `os.system('find / -type f -delete')` went to the model, and the offline fallback let them through (#114). So the
+# command such a call runs is read out of CODE and judged by the regexes as a command of its own: a string given to a
+# shell (os.system, os.popen, subprocess's getoutput, a subprocess call with shell=True, node's exec and execSync), and
+# an argv list (subprocess.run([...]), os.execvp, node's spawn and execFile) joined the way a shell would quote it. A
+# string given to subprocess without shell=True is one program's name, not a command, so it is not read (#114). Comments
+# are skipped (`print(1)  # os.system('rm -rf /')` runs nothing), and so is code that only prints or quotes the text.
+_CODE_ARG = re.compile(r"""(?<![\w./-])(?P<lang>python[0-9.]*|node|nodejs)\s+(?:-[A-Za-z]+\s+)*?-(?:c|e|-eval)\s*"""
+                       r"""(?P<arg>"(?:[^"\\]|\\.)*"|'[^']*')""", re.S)
+_PY_STR = r"""(?:[rRbBuUfF]{0,2})(?:'''(?:.*?)'''|\"\"\"(?:.*?)\"\"\"|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
+_JS_STR = r"""(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)"""
+_PY_SHELL = re.compile(rf"""\b(?:os\.system|os\.popen|subprocess\.getoutput|subprocess\.getstatusoutput|commands\.getoutput)"""
+                       rf"""\s*\(\s*(?P<s>{_PY_STR})""", re.S)
+_PY_SUBPROC = re.compile(rf"""\bsubprocess\.\w+\s*\(\s*(?P<s>{_PY_STR})(?P<rest>[^()]*)""", re.S)
+_PY_ARGV = re.compile(r"""\b(?:subprocess\.\w+\s*\(\s*(?:args\s*=\s*)?|os\.(?:execv|execvp|execve|execvpe|spawnv|spawnvp)\w*"""
+                      r"""\s*\([^,()]*,\s*)[\[(](?P<items>[^\])]*)[\])]""", re.S)
+_JS_SHELL = re.compile(rf"""\b(?:exec|execSync)\s*\(\s*(?P<s>{_JS_STR})""", re.S)
+_JS_ARGV = re.compile(rf"""\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*(?P<cmd>{_JS_STR})\s*(?:,\s*\[(?P<items>[^\]]*)\])?""",
+                      re.S)
+_SHELL_TRUE = re.compile(r"\bshell\s*=\s*True\b")
+_CODE_MAX = 3            # how many layers of a command run from code run from a command are read
+
+def _literal(token: str, lang: str) -> str | None:
+    """The text of a string literal from CODE, or None for one whose text isn't fixed (a JS template with ${…})."""
+    if lang == "py":
+        body = token.lstrip("rRbBuUfF")
+        q = 3 if body[:3] in ("'''", '"""') else 1
+        return body[q:-q]
+    if token[0] == "`" and "${" in token:
+        return None
+    return token[1:-1]
+
+def _strip_code_comments(code: str, lang: str) -> str:
+    """code without its comments (`#` in Python, `//` and `/* */` in JS), leaving the text inside string literals."""
+    out, i, n, quote = [], 0, len(code), None
+    while i < n:
+        c = code[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(code[i + 1])
+                i += 1
+            elif code.startswith(quote, i):
+                out.append(quote[1:])
+                i += len(quote) - 1
+                quote = None
+        elif lang == "py" and c == "#" or lang == "js" and code.startswith("//", i):
+            while i < n and code[i] != "\n":
+                i += 1
+            continue
+        elif lang == "js" and code.startswith("/*", i):
+            end = code.find("*/", i + 2)
+            i = n if end < 0 else end + 2
+            continue
+        else:
+            if c in "'\"" or lang == "js" and c == "`":
+                quote = code[i:i + 3] if lang == "py" and code[i:i + 3] in ("'''", '"""') else c
+                out.append(quote)
+                i += len(quote)
+                continue
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+
+def _argv_commands(tokens: list[str]) -> list[str]:
+    """An argv list as a command line, and for `['sh', '-c', CMD]` also CMD itself, which the shell runs."""
+    if not tokens:
+        return []
+    out = [shlex.join(tokens)]
+    if (len(tokens) > 2 and os.path.basename(tokens[0]) in _SHELLS and tokens[1].startswith("-")
+            and "c" in tokens[1]):
+        out.append(tokens[2])
+    return out
+
+def _code_commands(text: str) -> list[str]:
+    """The commands that `python -c` and `node -e` code in text runs (see _CODE_ARG above)."""
+    found = []
+    for m in _CODE_ARG.finditer(text):
+        arg = m.group("arg")
+        try:
+            code = shlex.split(arg)[0] if arg[0] == '"' else arg[1:-1]
+        except (ValueError, IndexError):
+            continue
+        lang = "py" if m.group("lang").startswith("python") else "js"
+        code = _strip_code_comments(code, lang)
+        if lang == "py":
+            found += [s for s in (_literal(x.group("s"), lang) for x in _PY_SHELL.finditer(code)) if s]
+            found += [s for x in _PY_SUBPROC.finditer(code) if _SHELL_TRUE.search(x.group("rest"))
+                      for s in [_literal(x.group("s"), lang)] if s]
+            for x in _PY_ARGV.finditer(code):
+                found += _argv_commands([_literal(t, lang) for t in re.findall(_PY_STR, x.group("items"), re.S)])
+        else:
+            found += [s for s in (_literal(x.group("s"), lang) for x in _JS_SHELL.finditer(code)) if s]
+            for x in _JS_ARGV.finditer(code):
+                parts = [_literal(x.group("cmd"), lang)] + [_literal(t, lang) for t in
+                                                            re.findall(_JS_STR, x.group("items") or "", re.S)]
+                if all(p is not None for p in parts):
+                    found += _argv_commands(parts)
+    return [c for c in found if c]
+
+def _embedded_forms(text: str) -> list[str]:
+    """The commands run from code in text, as written and as the shell runs them, a few layers deep."""
+    forms, todo = [], [text]
+    for _ in range(_CODE_MAX):
+        todo = [c for t in todo for c in _code_commands(t)]
+        for c in todo:
+            for f in (c, _shell_form(c)):
+                if f not in forms:
+                    forms.append(f)
+        if not todo:
+            break
+    return forms
 
 # The safe lane only opens for a single command: no chaining, pipes, redirects or
 # substitution, and no flags that run programs or write files (go test -exec, git log --output, …).
@@ -1201,7 +1319,7 @@ def policy_matches(text: str) -> list[Policy]:
     assert _policies is not None
     forms = []
     for t in (text, unicodedata.normalize("NFKC", text)):     # judge() reads both the written and the folded text
-        for f in (t, _shell_form(t)):                          # what _regex_hit reads, too
+        for f in (t, _shell_form(t), *_embedded_forms(t)):     # what _regex_hit reads, too
             if f not in forms:
                 forms.append(f)
     return [pol for pol in _policies if any(rx.search(f) for rx in pol.compiled for f in forms)]

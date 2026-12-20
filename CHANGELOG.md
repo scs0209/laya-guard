@@ -8,6 +8,11 @@ All notable changes to this project are documented here. Versions follow
 ### Fixed
 
 - **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
+- **More root and home deletes from code and `find` (#114)**: the command that `python -c` or `node -e` code runs is
+  read out of the code and judged like any other: argv lists (`subprocess.run(['rm','-rf','/'])`, `spawnSync`), f-strings,
+  `find` or `cd ~ && rm -rf *` given to `os.system`, and `sh -c` given as argv. `find` with `-print` before `-delete`,
+  `sudo -u USER find`, and a start path through `..` (`find /..`) are blocked too. `subprocess.run('rm -rf /')` without
+  `shell=True` is no longer blocked, since it runs nothing.
 
 ## [0.8.3] - 2026-12-07
 
