@@ -119,7 +119,10 @@ Publish the aggregates (never raw prompts) as field evidence next to benchmarks.
 - The safe-command lane allows `npm test`, `make test`, `go test`, etc. without the
   model. package.json scripts are regex-checked (see [How it works](how-it-works.md#how-it-works)), so `curl … | sh` or a
   secret upload in `scripts.test` is caught, but a quieter script (`node -e …`,
-  `node scripts/x.js`) passes. Code those commands run is not checked at all:
+  `node scripts/x.js`) passes. For `node -e` and `python -c`, only a command the code
+  hands to a shell or starts with a literal argv (`execSync('…')`, `subprocess.run([…])`)
+  is read out and regex-checked; anything else the code does is not. Code those commands
+  run from files is not checked at all:
   test files, `conftest.py`, `build.rs`, `node_modules/.bin`, Makefile recipes
   (expanding them with `make -n` would run `$(shell …)`), and `.npmrc`
   `script-shell`. An edit to them is judged only when the agent writes it, and only

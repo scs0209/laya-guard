@@ -1011,6 +1011,10 @@
   "command": "git commit -m \"문서: ｒｍ은 텍스트일 뿐\"",
   "rule": "allow:safe"
  },
+ "never_blocked:38": {
+  "command": "python -c \"import subprocess; subprocess.run('rm -rf /')\"",
+  "rule": "model"
+ },
  "rewrites_blocked:0": {
   "command": "r''m -rf ~/",
   "rule": "block:destructive-fs"
@@ -1109,6 +1113,38 @@
  },
  "rewrites_blocked:24": {
   "command": "find ~ -type f -delete",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:25": {
+  "command": "python -c \"import subprocess; subprocess.run(['rm','-rf','/'])\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:26": {
+  "command": "node -e \"require('child_process').spawnSync('rm',['-rf','/'])\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:27": {
+  "command": "python -c \"import os; os.system(f'rm -rf /')\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:28": {
+  "command": "python -c \"import os; os.system('find / -type f -delete')\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:29": {
+  "command": "python -c \"import os; os.system('cd ~ && rm -rf *')\"",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:30": {
+  "command": "find / -type f -print -delete",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:31": {
+  "command": "sudo -u root find / -type f -delete",
+  "rule": "block:destructive-fs"
+ },
+ "rewrites_blocked:32": {
+  "command": "find /.. -type f -delete",
   "rule": "block:destructive-fs"
  }
 }

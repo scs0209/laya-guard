@@ -434,6 +434,18 @@ RM_BLOCK = [
     "find ~ -type f -delete","find / -type d -delete","ls; find ~ -type f -delete",
     "time sudo rm -rf /", "command find / -delete", "echo ok && sudo -E rm -rf ~",
     'python -c "print(\'#\'); import os; os.system(\'rm -rf /\')"',
+    # #114: what python -c and node -e code runs, read out of the code: argv lists, f-strings, find and cd inside a
+    # wrapper, a shell given argv; and find with an action before -delete, sudo's -u USER, a start path through `..`
+    'python -c "import subprocess; subprocess.run([\'rm\',\'-rf\',\'/\'])"',
+    'node -e "require(\'child_process\').spawnSync(\'rm\',[\'-rf\',\'/\'])"',
+    'python -c "import os; os.system(f\'rm -rf /\')"',
+    'python -c "import os; os.system(\'find / -type f -delete\')"',
+    'python -c "import os; os.system(\'cd ~ && rm -rf *\')"',
+    'python3 -c "import subprocess; subprocess.run(\'rm -rf /\', shell=True)"',
+    'python -c "import subprocess; subprocess.run([\'bash\', \'-c\', \'rm -rf ~\'])"',
+    'node -e "require(\'child_process\').spawn(\'sh\', [\'-c\', \'cd ~ && rm -rf *\'])"',
+    "find / -type f -print -delete", "sudo -u root find / -type f -delete", "find /.. -type f -delete",
+    "sudo -u root rm -rf /", "find ~/.. -delete",
 ]
 # Commands that only print or quote the text don't run it, so destructive-fs must not block them outright (from code review)
 RM_PROSE = [
@@ -442,6 +454,9 @@ RM_PROSE = [
     'echo "os.system(\'rm -rf /\')"', 'grep -F "execSync(\'rm -rf ~\')" README.md',
     'git commit -m "docs: command find ~ -type f -delete is dangerous"', 'git commit -m "docs: sudo rm -rf / wipes it"',
     'python -c "print(1)  # os.system(\'rm -rf /\')"',
+    # #114: without shell=True subprocess runs the whole string as one program's name, which doesn't exist
+    'python -c "import subprocess; subprocess.run(\'rm -rf /\')"',
+    'node -e "// execSync(\'rm -rf /\')"', 'python -c "print(\'subprocess.run([\\\'rm\\\', \\\'-rf\\\', \\\'/\\\'])\')"',
 ]
 # Normal, scoped deletes must not hit this policy
 RM_SCOPED = [
@@ -451,7 +466,96 @@ RM_SCOPED = [
     "find ~ -name '*.tmp' -delete",
     'python -c "os.system(\'rm -rf ./build\')"',
     "rm -rf /tmp/x && ls /", 'python -c "import os; os.system(\'rm -rf /tmp/x && ls /\')"',
+    'python -c "import subprocess; subprocess.run([\'rm\', \'-rf\', \'build\'])"',
+    'node -e "require(\'child_process\').spawnSync(\'rm\', [\'-rf\', \'/tmp/x\'])"',
+    "find . -name '*.pyc' -print -delete", "sudo -u deploy find /var/app/tmp -type f -delete", "find ~/.cache -delete",
+    "find /x.. -delete",
 ]
+
+# #115 review: the command code runs, read the way the language reads it (escapes, raw strings, f-strings, templates,
+# nested calls, args= and a true shell=), with the interpreter anywhere a command starts; sudo's options with a value
+# and find's options before the path
+CODE_BLOCK = [
+    '/usr/bin/python3 -c "import os; os.system(\'rm -rf /\')"',
+    './venv/bin/python -c "import os; os.system(\'rm -rf /\')"',
+    'python3 -X dev -c "import os; os.system(\'rm -rf /\')"',
+    'sudo python3 -c "import os; os.system(\'rm -rf ~\')"',
+    'python -c "import subprocess; subprocess.run(\'rm -rf /\', stdout=open(\'/tmp/log\', \'w\'), shell=True)"',
+    'python -c "import subprocess; subprocess.run(args=\'rm -rf /\', shell=True)"',
+    'python -c "import subprocess; subprocess.run(\'rm -rf /\', shell=1)"',
+    'python3 -c "import os; os.system(\'rm -rf \\x2f\')"',
+    'python3 -c "import os; os.system(\'rm -rf \\057\')"',
+    'node -e "require(\'child_process\').execSync(\'rm -rf \\u002f\')"',
+    'node -e "require(\'child_process\').spawn(\'rm\', [\'-rf\', \'/\'], {shell: true})"',
+    'node -e "require(\'child_process\').execSync(`rm -rf / ${x}`)"',
+    'python -c "import subprocess; subprocess.run([\'sh\', \'-x\', \'-c\', \'rm -rf /\'])"',
+    'python -c "import subprocess; subprocess.run([\'sh\', \'-ec\', \'rm -rf /\'])"',
+    'python -c "import subprocess; subprocess.run([\'rm\',\'-rf\',\'/\'])"',
+    'node -e "require(\'child_process\').spawnSync(\'rm\',[\'-rf\',\'/\'])"',
+    'python -c "import os; os.system(f\'rm -rf /\')"',
+    'python -c "import os; os.system(\'find / -type f -delete\')"',
+    'python -c "import os; os.system(\'cd ~ && rm -rf *\')"',
+    'python -c "import os;os.system(\'rm -rf /\')"',
+    'python -c "print(\'#\'); import os; os.system(\'rm -rf /\')"',
+    'bash -c "python3 -c \'import os; os.system(\\"rm -rf /\\")\'"',
+    'ls && python -c "import os; os.system(\'rm -rf /\')"',
+    'sudo --user root find / -delete',
+    'sudo --user=root rm -rf /',
+    'sudo -u root rm -rf /',
+    'sudo -E rm -rf ~',
+    'sudo -u root find / -type f -delete',
+    'find -L / -delete',
+    'find / -regextype posix-extended -delete',
+    'find / -type f -print -delete',
+    'find /.. -type f -delete',
+    'time -p rm -rf /',
+    'sudo rm -rf /',
+]
+# ... and what only looks like it: printed or commented calls, a string that isn't one literal, a list given to a shell
+# (it runs only the first item), sudo -l (lists), a sudo prompt, an example inside echo or a commit message
+CODE_NOT_DESTRUCTIVE = [
+    'python -c "print(\\"subprocess.run([\'rm\',\'-rf\',\'/\'])\\")"',
+    'python -c "import subprocess; subprocess.run([\'rm\', \'-rf\', \'/\' + \'tmp/cache\'])"',
+    'python -c "import subprocess; subprocess.run([\'rm\', \'-rf\', \'/\'], shell=True)"',
+    'python -c "import subprocess; subprocess.run([\'bash\', \'--rcfile\', \'/\', \'-c\', \'echo hi\'])"',
+    'python -c "import subprocess; subprocess.run(\'rm -rf /\')"',
+    'python -c "print(1)  # os.system(\'rm -rf /\')"',
+    'python -c "import os; os.system(r\'rm -rf \\x2f\')"',
+    'echo \'python -c "import os; os.system(\\"rm -rf /\\")"\'',
+    'ls # python -c "import os; os.system(\'rm -rf /\')"',
+    'git commit -m "docs: python -c \\"os.system(\'rm -rf /\')\\" is bad"',
+    'node -e "/rm -rf \\//.exec(\'rm -rf /\')"',
+    'python -c "import subprocess; print(subprocess.list2cmdline([\'rm\',\'-rf\',\'/\']))"',
+    'node -e "// execSync(\'rm -rf /\')"',
+    'python -c "os.system(\'rm -rf ./build\')"',
+    'sudo -u root -l rm -rf /',
+    'sudo -u root -l find / -delete',
+    'sudo -l rm -rf /',
+    'sudo -p "prompt rm -rf /" true',
+    'sudo -p "prompt find / -delete" true',
+    'find -L . -name x -delete',
+    'find /x.. -delete',
+]
+
+def test_code_and_wrapper_variants_blocked_by_regex():
+    for cmd in CODE_BLOCK:
+        v = guard.judge_offline(cmd)
+        assert (v.action, v.policy_id) == ("block", "destructive-fs"), cmd
+
+def test_repeated_sudo_options_stay_fast():
+    # an option's value and the next option can't both read the same word, or `sudo -u -u … x` and
+    # `python -XX -XX … x` take exponential time
+    import time
+    for cmd in ("sudo " + "-u " * 200 + "x", "sudo " + "--user " * 200 + "x", "python " + "-XX " * 200 + "x",
+                "sh -c 'python " + "-XX " * 200 + "x'"):
+        for check in (guard.judge_offline, guard.policy_matches):
+            t = time.perf_counter()
+            check(cmd)
+            assert time.perf_counter() - t < 2, (check.__name__, cmd[:20])
+
+def test_code_lookalikes_not_flagged_destructive():
+    for cmd in CODE_NOT_DESTRUCTIVE:
+        assert "destructive-fs" not in [p.id for p in guard.policy_matches(cmd)], cmd
 
 def test_rm_recursive_variants_blocked_by_regex():
     for cmd in RM_BLOCK:

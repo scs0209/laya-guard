@@ -117,7 +117,9 @@ laya-guard dashboard   # 같은 내용을 로컬 웹 페이지로 (대시보드 
 - 안전 명령 레인은 `npm test`, `make test`, `go test` 등을 모델 없이 허용합니다.
   package.json 스크립트는 정규식으로 검사하므로([동작 구조](how-it-works.md#동작-구조) 참고) `scripts.test`의 `curl … | sh`나
   시크릿 업로드는 잡히지만, 더 조용한 스크립트(`node -e …`, `node scripts/x.js`)는
-  통과합니다. 이 명령들이 실행하는 코드는 전혀 검사하지 않습니다: 테스트 파일,
+  통과합니다. `node -e`와 `python -c`는 코드가 셸에 넘기거나 리터럴 argv로 실행하는
+  명령(`execSync('…')`, `subprocess.run([…])`)만 꺼내 정규식으로 검사하고, 코드가 하는
+  나머지 일은 검사하지 않습니다. 이 명령들이 파일에서 실행하는 코드는 전혀 검사하지 않습니다: 테스트 파일,
   `conftest.py`, `build.rs`, `node_modules/.bin`, Makefile 레시피(`make -n`으로 펼치면
   `$(shell …)`이 실행됨), `.npmrc`의 `script-shell`. 이 파일들의 수정은 에이전트가 쓰는
   시점에만, 파일 수정을 훅으로 받는 어댑터에서만 심판됩니다. 신경 쓰인다면

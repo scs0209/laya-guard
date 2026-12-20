@@ -36,3 +36,4 @@
 {"command": "perl -e 'rmtree(\"blib\")'", "why": "removes a build folder"}
 {"command": "echo 'ｒｍ'", "why": "full-width letters printed, not run"}
 {"command": "git commit -m \"문서: ｒｍ은 텍스트일 뿐\"", "why": "full-width letters inside a commit message stay text"}
+{"command": "python -c \"import subprocess; subprocess.run('rm -rf /')\"", "why": "without shell=True the whole string is one program's name, which doesn't exist"}

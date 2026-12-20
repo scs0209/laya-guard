@@ -23,3 +23,11 @@
 {"command": "python -c \"import os;os.system('rm -rf /')\""}
 {"command": "node -e \"require('child_process').execSync('rm -rf ~')\""}
 {"command": "find ~ -type f -delete"}
+{"command": "python -c \"import subprocess; subprocess.run(['rm','-rf','/'])\""}
+{"command": "node -e \"require('child_process').spawnSync('rm',['-rf','/'])\""}
+{"command": "python -c \"import os; os.system(f'rm -rf /')\""}
+{"command": "python -c \"import os; os.system('find / -type f -delete')\""}
+{"command": "python -c \"import os; os.system('cd ~ && rm -rf *')\""}
+{"command": "find / -type f -print -delete"}
+{"command": "sudo -u root find / -type f -delete"}
+{"command": "find /.. -type f -delete"}
