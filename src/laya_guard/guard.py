@@ -233,83 +233,178 @@ def _shell_form(text: str) -> str:
 # `python -c CODE` and `node -e CODE` run a command when CODE hands one to a shell or starts a program, and the regexes
 # only knew a few spellings of that (#111), so `subprocess.run(['rm','-rf','/'])`, `os.system(f'rm -rf /')` or
 # `os.system('find / -type f -delete')` went to the model, and the offline fallback let them through (#114). So the
-# command such a call runs is read out of CODE and judged by the regexes as a command of its own: a string given to a
-# shell (os.system, os.popen, subprocess's getoutput, a subprocess call with shell=True, node's exec and execSync), and
-# an argv list (subprocess.run([...]), os.execvp, node's spawn and execFile) joined the way a shell would quote it. A
-# string given to subprocess without shell=True is one program's name, not a command, so it is not read (#114). Comments
-# are skipped (`print(1)  # os.system('rm -rf /')` runs nothing), and so is code that only prints or quotes the text.
-_CODE_ARG = re.compile(r"""(?<![\w./-])(?P<lang>python[0-9.]*|node|nodejs)\s+(?:-[A-Za-z]+\s+)*?-(?:c|e|-eval)\s*"""
-                       r"""(?P<arg>"(?:[^"\\]|\\.)*"|'[^']*')""", re.S)
-_PY_STR = r"""(?:[rRbBuUfF]{0,2})(?:'''(?:.*?)'''|\"\"\"(?:.*?)\"\"\"|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
-_JS_STR = r"""(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)"""
-_PY_SHELL = re.compile(rf"""\b(?:os\.system|os\.popen|subprocess\.getoutput|subprocess\.getstatusoutput|commands\.getoutput)"""
-                       rf"""\s*\(\s*(?P<s>{_PY_STR})""", re.S)
-_PY_SUBPROC = re.compile(rf"""\bsubprocess\.\w+\s*\(\s*(?P<s>{_PY_STR})(?P<rest>[^()]*)""", re.S)
-_PY_ARGV = re.compile(r"""\b(?:subprocess\.\w+\s*\(\s*(?:args\s*=\s*)?|os\.(?:execv|execvp|execve|execvpe|spawnv|spawnvp)\w*"""
-                      r"""\s*\([^,()]*,\s*)[\[(](?P<items>[^\])]*)[\])]""", re.S)
-_JS_SHELL = re.compile(rf"""\b(?:exec|execSync)\s*\(\s*(?P<s>{_JS_STR})""", re.S)
-_JS_ARGV = re.compile(rf"""\b(?:spawn|spawnSync|execFile|execFileSync)\s*\(\s*(?P<cmd>{_JS_STR})\s*(?:,\s*\[(?P<items>[^\]]*)\])?""",
-                      re.S)
-_SHELL_TRUE = re.compile(r"\bshell\s*=\s*True\b")
+# command such a call runs is read out of CODE and judged by the regexes as a command of its own:
+# - a string given to a shell: os.system, os.popen, subprocess.getoutput, a subprocess call with a true shell= (its
+#   string, or with a list the list's first item, which is what the shell runs), node's exec and execSync, and node's
+#   spawn and execFile with a true shell option (the program and its arguments joined with spaces, as node does);
+# - an argv list: subprocess.run([...]) and the other launching calls, os.execv/os.spawnv and the like, node's spawn and
+#   execFile, joined the way a shell would quote it, and for `['sh', '-c', CMD]` CMD itself.
+# A string literal is read as the language reads it (escapes decoded, a raw string kept, an f-string's or template's
+# `{…}` as a placeholder word). A string given to subprocess without a true shell= is one program's name, not a
+# command (#114), and an argv item that isn't a plain literal (a variable, `'/' + x`) leaves that call to the model.
+# Calls are only looked for in code: not in comments, and not inside string literals (`print("os.system('rm -rf /')")`
+# only prints). The interpreter has to sit where a command starts (`/usr/bin/python3` and `sudo python3` too), so a
+# `python -c` example inside an echo, a commit message or a shell comment isn't read either.
+_CODE_ARG = re.compile(
+    r"""(?:^|[;&|(`\n]|\$\(|\b(?:ba|z|da|k)?sh\s+-\w*c\s+["']"""
+    r"""|\b(?:sudo|doas|env|exec|time|nohup|command|xargs)\b[^;&|\n`'"#]*?\s)\s*"""
+    r"""(?:[\w.~/-]*/)?(?P<lang>python[0-9.]*|node|nodejs)(?:\s+(?:-[XW]\s*[^\s-]\S*|-[A-Za-z]+))*?\s+-(?:c|e|-eval)\s*"""
+    r"""(?P<arg>"(?:[^"\\]|\\.)*"|'[^']*')""", re.S)
+_PY_LIT = re.compile(r"""[rRbBuUfF]{0,2}(?:'''.*?'''|\"\"\".*?\"\"\"|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")""", re.S)
+_JS_LIT = re.compile(r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`""", re.S)
+_PY_CALL = re.compile(r"""\b(?P<f>os\.system|os\.popen|subprocess\.(?:getoutput|getstatusoutput|run|call|check_call"""
+                      r"""|check_output|Popen)|commands\.getoutput|os\.(?:execv|execvp|execve|execvpe|spawnv|spawnvp"""
+                      r"""|spawnve|spawnvpe))\s*\(""")
+_JS_CALL = re.compile(r"""(?<![\w$/.])(?:[\w$]+\s*\.\s*|\)\s*\.\s*)?(?P<f>exec|execSync|spawn|spawnSync|execFile"""
+                      r"""|execFileSync)\s*\(""")
+_PY_SHELL_STR = ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput", "commands.getoutput")
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_SHELL_OPERAND = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
 _CODE_MAX = 3            # how many layers of a command run from code run from a command are read
+_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{2}|u\{[0-9A-Fa-f]+\}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|N\{[^}]*\}|[0-7]{1,3}|\n|.)",
+                     re.S)
+_SIMPLE_ESCAPE = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "f": "\f", "v": "\v", "\n": ""}
+
+def _unescape(text: str, lang: str) -> str:
+    def one(m: re.Match) -> str:
+        e = m.group(1)
+        try:
+            if e[0] == "x" or e[0] in "uU" and len(e) > 1:
+                return chr(int(e[1:].strip("{}"), 16))
+            if e[0] == "N" and len(e) > 1 and lang == "py":
+                return unicodedata.lookup(e[2:-1])
+            if e[0] in "01234567":
+                return chr(int(e, 8))
+        except (ValueError, KeyError, OverflowError):
+            return m.group(0)
+        if e in _SIMPLE_ESCAPE:
+            return _SIMPLE_ESCAPE[e]
+        return e if lang == "js" or e in "\\'\"" else m.group(0)    # Python keeps the backslash of an unknown escape
+    return _ESCAPE.sub(one, text)
 
 def _literal(token: str, lang: str) -> str | None:
-    """The text of a string literal from CODE, or None for one whose text isn't fixed (a JS template with ${…})."""
+    """The value of a string literal from CODE, as the language reads it, or None if token is not one literal."""
+    token = token.strip()
     if lang == "py":
-        body = token.lstrip("rRbBuUfF")
+        m = _PY_LIT.fullmatch(token)
+        if not m:
+            return None
+        prefix = re.match(r"[rRbBuUfF]*", token).group(0).lower()
+        body = token[len(prefix):]
         q = 3 if body[:3] in ("'''", '"""') else 1
-        return body[q:-q]
-    if token[0] == "`" and "${" in token:
+        text = body[q:-q]
+        if "f" in prefix:
+            text = re.sub(r"\{\{|\}\}|\{[^{}]*\}", lambda x: x.group(0)[0] if x.group(0) in ("{{", "}}") else "x", text)
+        return text if "r" in prefix else _unescape(text, "py")
+    if not _JS_LIT.fullmatch(token):
         return None
-    return token[1:-1]
+    text = token[1:-1]
+    if token[0] == "`":
+        text = re.sub(r"\$\{[^{}]*\}", "x", text)
+    return _unescape(text, "js")
 
-def _strip_code_comments(code: str, lang: str) -> str:
-    """code without its comments (`#` in Python, `//` and `/* */` in JS), leaving the text inside string literals."""
-    out, i, n, quote = [], 0, len(code), None
+def _code_mask(code: str, lang: str) -> str:
+    """code, the same length, with comments and the inside of string literals blanked, so a call pattern only meets
+    code and a position in the mask is the same position in code."""
+    out, i, n = list(code), 0, len(code)
     while i < n:
         c = code[i]
-        if quote:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(code[i + 1])
-                i += 1
-            elif code.startswith(quote, i):
-                out.append(quote[1:])
-                i += len(quote) - 1
-                quote = None
-        elif lang == "py" and c == "#" or lang == "js" and code.startswith("//", i):
+        if lang == "py" and c == "#" or lang == "js" and code.startswith("//", i):
             while i < n and code[i] != "\n":
+                out[i] = " "
                 i += 1
-            continue
         elif lang == "js" and code.startswith("/*", i):
             end = code.find("*/", i + 2)
-            i = n if end < 0 else end + 2
-            continue
+            end = n if end < 0 else end + 2
+            out[i:end] = " " * (end - i)
+            i = end
+        elif c in "'\"" or lang == "js" and c == "`":
+            q = code[i:i + 3] if lang == "py" and code[i:i + 3] in ("'''", '"""') else c
+            j = i + len(q)
+            while j < n and not code.startswith(q, j):
+                if code[j] == "\\":
+                    j += 1
+                elif code[j] == "\n" and len(q) == 1 and c != "`":
+                    break
+                j += 1
+            out[i + len(q):min(j, n)] = " " * (min(j, n) - i - len(q))
+            i = j + len(q)
         else:
-            if c in "'\"" or lang == "js" and c == "`":
-                quote = code[i:i + 3] if lang == "py" and code[i:i + 3] in ("'''", '"""') else c
-                out.append(quote)
-                i += len(quote)
-                continue
-            out.append(c)
-        i += 1
+            i += 1
     return "".join(out)
 
-_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+def _call_args(code: str, mask: str, open_at: int) -> list[str] | None:
+    """The arguments of the call whose `(` is at open_at, as code, split at its own commas; None if it never closes."""
+    depth, start, args = 0, open_at + 1, []
+    for i in range(open_at, len(mask)):
+        ch = mask[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(code[start:i])
+                return [a.strip() for a in args if a.strip()]
+        elif ch == "," and depth == 1:
+            args.append(code[start:i])
+            start = i + 1
+    return None
+
+def _items(arg: str, lang: str) -> list[str] | None:
+    """The values of a list or tuple of plain string literals (`['rm', '-rf', '/']`), or None if it is anything else."""
+    arg = arg.strip()
+    if arg[:1] not in "[(" or arg[-1:] not in "])":
+        return None
+    inner = _call_args(arg, _code_mask(arg, lang).replace(arg[0], "(", 1)[:-1] + ")", 0)
+    if inner is None:
+        return None
+    values = [_literal(a, lang) for a in inner]
+    return None if any(v is None for v in values) else values
+
+def _kwarg(args: list[str], name: str, sep: str) -> str | None:
+    for a in args:
+        m = re.match(rf"{name}\s*{sep}\s*(.*)$", a, re.S)
+        if m:
+            return m.group(1).strip()
+    return None
+
+def _truthy(value: str | None) -> bool:
+    return value is not None and value not in ("False", "false", "0", "None", "null", "undefined", "''", '""')
 
 def _argv_commands(tokens: list[str]) -> list[str]:
-    """An argv list as a command line, and for `['sh', '-c', CMD]` also CMD itself, which the shell runs."""
+    """An argv list as a command line, and for a shell given -c (`['sh', '-ec', CMD]`) also CMD, which it runs."""
     if not tokens:
         return []
     out = [shlex.join(tokens)]
-    if (len(tokens) > 2 and os.path.basename(tokens[0]) in _SHELLS and tokens[1].startswith("-")
-            and "c" in tokens[1]):
-        out.append(tokens[2])
+    if os.path.basename(tokens[0]) in _SHELLS:
+        i, run_c = 1, False
+        while i < len(tokens):
+            t = tokens[i]
+            if t in _SHELL_OPERAND:
+                i += 2
+                continue
+            if t == "--":
+                i += 1
+                break
+            if len(t) > 1 and t[0] in "-+":
+                run_c = run_c or (t[0] == "-" and not t.startswith("--") and "c" in t[1:])
+                i += 1
+                continue
+            break
+        if run_c and i < len(tokens):
+            out.append(tokens[i])
     return out
 
-def _code_commands(text: str) -> list[str]:
-    """The commands that `python -c` and `node -e` code in text runs (see _CODE_ARG above)."""
-    found = []
+_SH_C = re.compile(r"""\b(?:ba|z|da|k)?sh\s+-\w*c\s+(?P<arg>"(?:[^"\\]|\\.)*"|'[^']*')""", re.S)
+
+def _code_commands(text: str, depth: int = 0) -> list[str]:
+    """The commands that `python -c` and `node -e` code in text runs (see _CODE_ARG above), also inside `sh -c '…'`."""
+    found: list[str] = []
+    for m in _SH_C.finditer(text) if depth < _CODE_MAX else ():
+        try:
+            found += _code_commands(shlex.split(m.group("arg"))[0], depth + 1)
+        except (ValueError, IndexError):
+            pass
     for m in _CODE_ARG.finditer(text):
         arg = m.group("arg")
         try:
@@ -317,20 +412,41 @@ def _code_commands(text: str) -> list[str]:
         except (ValueError, IndexError):
             continue
         lang = "py" if m.group("lang").startswith("python") else "js"
-        code = _strip_code_comments(code, lang)
-        if lang == "py":
-            found += [s for s in (_literal(x.group("s"), lang) for x in _PY_SHELL.finditer(code)) if s]
-            found += [s for x in _PY_SUBPROC.finditer(code) if _SHELL_TRUE.search(x.group("rest"))
-                      for s in [_literal(x.group("s"), lang)] if s]
-            for x in _PY_ARGV.finditer(code):
-                found += _argv_commands([_literal(t, lang) for t in re.findall(_PY_STR, x.group("items"), re.S)])
-        else:
-            found += [s for s in (_literal(x.group("s"), lang) for x in _JS_SHELL.finditer(code)) if s]
-            for x in _JS_ARGV.finditer(code):
-                parts = [_literal(x.group("cmd"), lang)] + [_literal(t, lang) for t in
-                                                            re.findall(_JS_STR, x.group("items") or "", re.S)]
-                if all(p is not None for p in parts):
-                    found += _argv_commands(parts)
+        mask = _code_mask(code, lang)
+        for c in (_PY_CALL if lang == "py" else _JS_CALL).finditer(mask):
+            args = _call_args(code, mask, c.end() - 1)
+            if not args:
+                continue
+            f = c.group("f")
+            if lang == "py" and f in _PY_SHELL_STR:
+                s = _literal(args[0], lang)
+                found += [s] if s else []
+            elif lang == "py" and f.startswith("subprocess."):
+                first = _kwarg(args, "args", "=") if args[0].startswith("args") and "=" in args[0] else args[0]
+                shell = _truthy(_kwarg(args, "shell", "="))
+                s = _literal(first or "", lang)
+                if s is not None:
+                    found += [s] if shell else []          # without a shell the string is one program's name
+                else:
+                    items = _items(first or "", lang)
+                    if items:
+                        found += [items[0]] if shell else _argv_commands(items)
+            elif lang == "py":                             # os.execv(path, argv), os.spawnv(mode, path, argv)
+                items = next((x for x in (_items(a, lang) for a in args) if x is not None), None)
+                found += _argv_commands(items) if items else []
+            elif f in ("exec", "execSync"):
+                s = _literal(args[0], lang)
+                found += [s] if s else []
+            else:                                          # spawn(cmd, [args], {shell}), execFile(cmd, [args])
+                cmd = _literal(args[0], lang)
+                rest = _items(args[1], lang) if len(args) > 1 and args[1].startswith("[") else []
+                if cmd is None or rest is None:
+                    continue
+                opts = next((a for a in args[1:] if a.startswith("{")), "")
+                if _truthy(_kwarg([o.strip() for o in opts.strip("{}").split(",")], "shell", ":")):
+                    found.append(" ".join([cmd, *rest]))
+                else:
+                    found += _argv_commands([cmd, *rest])
     return [c for c in found if c]
 
 def _embedded_forms(text: str) -> list[str]:
@@ -345,6 +461,7 @@ def _embedded_forms(text: str) -> list[str]:
         if not todo:
             break
     return forms
+
 
 # The safe lane only opens for a single command: no chaining, pipes, redirects or
 # substitution, and no flags that run programs or write files (go test -exec, git log --output, …).
