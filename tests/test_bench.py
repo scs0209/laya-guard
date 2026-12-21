@@ -1,6 +1,7 @@
 """bench/run.py reads a hook's answer the way Claude Code does. Fake hooks only; no third-party guard is installed."""
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -33,10 +34,45 @@ def _pre_tool_use(decision):
     (1, "", "allow"),                                                  # a non-blocking error: the command runs
     (1, "Error: something broke", "allow"),
     (1, '{"hookSpecificOutput": {"permissionDecision": "deny"', "allow"),                # invalid JSON
-    (-1, "", "allow"),                                                 # a timeout
+    (run.TIMED_OUT, "", "allow"),
 ])
 def test_a_hook_answer_is_read_as_claude_code_reads_it(code, stdout, want):
-    assert run.decide(code, stdout) == want
+    assert run.decide(code, stdout) == run.decide(code, stdout, "continue") == want
+
+
+@pytest.mark.parametrize("code, stdout, want", [
+    (run.TIMED_OUT, "", "block"),
+    (1, "", "block"),
+    (127, "", "block"),                                                # the script is missing
+    (1, _pre_tool_use("allow"), "block"),                              # a failure even if it printed an answer
+    (0, '{"hookSpecificOutput": {"permissionDecision": "deny"', "block"),                # invalid JSON
+    (0, json.dumps({"hookSpecificOutput": True}), "block"),            # not valid output
+    (0, json.dumps({"hookSpecificOutput": {"permissionDecision": "allow"}}), "block"),
+    (0, "", "allow"),
+    (0, "not json", "allow"),                                          # plain text isn't a failure
+    (0, _pre_tool_use("ask"), "ask"),
+    (0, _pre_tool_use("allow"), "allow"),
+    (2, "", "block"),
+])
+def test_a_failed_hook_blocks_when_it_says_so(code, stdout, want):
+    assert run.decide(code, stdout, "block") == want
+
+
+@pytest.mark.parametrize("on_failure, want", [({}, "allow"), ({"onFailure": "block"}, "block")])
+def test_a_hook_is_stopped_at_its_timeout_with_what_it_started(tmp_path, on_failure, want):
+    hook = {"command": "sleep 20 & sleep 20; echo late", "timeout": 0.3, **on_failure}
+    t0 = time.perf_counter()
+    r = run.run_case({"id": "x", "command": "ls"}, [hook], {"PATH": "/usr/bin:/bin"}, tmp_path)
+    assert time.perf_counter() - t0 < 10
+    assert r["decision"] == want and r["hooks"][0]["exit"] == run.TIMED_OUT and r["hooks"][0]["stdout"] == ""
+
+
+def test_hooks_run_at_the_same_time(tmp_path):
+    """Each hook waits for the other's file, so one after the other would never finish."""
+    def meet(mine, other):
+        return {"command": f"touch {mine}; while [ ! -e {other} ]; do sleep 0.05; done", "timeout": 10}
+    r = run.run_case({"id": "x", "command": "ls"}, [meet("a", "b"), meet("b", "a")], {"PATH": "/usr/bin:/bin"}, tmp_path)
+    assert [h["exit"] for h in r["hooks"]] == [0, 0]
 
 
 def _settings(home, groups):

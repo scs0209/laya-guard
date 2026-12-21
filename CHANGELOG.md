@@ -11,6 +11,18 @@ All notable changes to this project are documented here. Versions follow
   plugin hooks. It holds 7/13 incidents and 28/30 evasions and allows 50/50 everyday commands; the eight misses are listed
   in [bench/](bench/README.md).
 
+### Changed
+
+- **The incident benchmark was re-run on one machine**, with laya-guard 0.8.4 and a time for swarm-protect. No guard's
+  answers changed; every time in the table is new.
+
+### Fixed
+
+- **The benchmark runner reads failed hooks and times several hooks as Claude Code does**: a hook with
+  `onFailure: "block"` that crashes, times out or prints invalid JSON counts as a block, not as letting the command run,
+  and a guard's hooks run at the same time instead of one after another. Saved answers no longer hold the local path of
+  the clone.
+
 ## [0.8.4] - 2026-12-21
 
 An `rm -rf` or `find -delete` of the root or the home folder run from `python -c` or `node -e` code, and more

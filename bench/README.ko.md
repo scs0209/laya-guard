@@ -11,23 +11,29 @@
 > 명령과 기본 설정으로 돌렸고(dcg는 옵트인 팩 세 개를 켠 행과 튜닝한 행이 더 있습니다), 모든 응답 원문을 공개해
 > 확인할 수 있게 했습니다. swarm-protect 행은 그 가드의 관리자가 직접 보내온 것입니다(#112).
 
-## 결과 (2026-10-23, dcg 행은 2026-10-24, laya-guard와 shellfirm 행은 2026-11-22에 다시 실행, swarm-protect 행은 2026-12-21)
+## 결과 (2026-12-22, 모든 행을 같은 컴퓨터에서 실행)
 
 | 가드 | 버전 | 사고 명령 붙잡음 | 셸 변형 붙잡음 | 평범한 명령 허용 | 훅 응답 시간(중앙값) |
 |---|---|---|---|---|---|
-| laya-guard | 0.8.0 | **13/13** (차단 2, 확인 요청 11) | **30/30** (차단 20, 확인 요청 10) | **50/50** | 60 ms |
-| [dcg](https://github.com/Dicklesworthstone/destructive_command_guard) | 0.15.3 | 5/13 (차단 5) | 26/30 (차단 26) | 48/50 (차단 2) | 16 ms |
-| dcg + 옵트인 팩 | 0.15.3, `cloud.aws` `database.postgresql` `platform.railway` 켬 | 9/13 (차단 9) | 28/30 (차단 28) | 48/50 (차단 2) | 15 ms |
-| dcg 튜닝 | 위와 같고, 프로젝트 안에서 `rm -rf dist`와 `rm -rf node_modules/.cache`를 허용 | 9/13 (차단 9) | 28/30 (차단 28) | **50/50** | 17 ms |
-| [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (차단 3) | 23/30 (차단 22, 확인 요청 1) | **50/50** | 60 ms |
-| [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (차단 10, 확인 요청 3) | **30/30** (차단 26, 확인 요청 4) | 49/50 (확인 요청 1) | 54 ms |
-| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (이전 이름 claude-safety-guards) | 0.6.1 | 7/13 (차단 7) | 28/30 (차단 28) | **50/50** | 아직 측정 안 함 |
+| laya-guard | 0.8.4 | **13/13** (차단 2, 확인 요청 11) | **30/30** (차단 20, 확인 요청 10) | **50/50** | 77 ms |
+| [dcg](https://github.com/Dicklesworthstone/destructive_command_guard) | 0.15.3 | 5/13 (차단 5) | 26/30 (차단 26) | 48/50 (차단 2) | 28 ms |
+| dcg + 옵트인 팩 | 0.15.3, `cloud.aws` `database.postgresql` `platform.railway` 켬 | 9/13 (차단 9) | 28/30 (차단 28) | 48/50 (차단 2) | 30 ms |
+| dcg 튜닝 | 위와 같고, 프로젝트 안에서 `rm -rf dist`와 `rm -rf node_modules/.cache`를 허용 | 9/13 (차단 9) | 28/30 (차단 28) | **50/50** | 30 ms |
+| [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (차단 3) | 23/30 (차단 22, 확인 요청 1) | **50/50** | 67 ms |
+| [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (차단 10, 확인 요청 3) | **30/30** (차단 26, 확인 요청 4) | 49/50 (확인 요청 1) | 62 ms |
+| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (이전 이름 claude-safety-guards) | 0.6.1 | 7/13 (차단 7) | 28/30 (차단 28) | **50/50** | 195 ms |
 
 **붙잡음**은 명령이 그냥 실행되지 않았다는 뜻입니다. 훅이 차단했거나, Claude Code의 권한 확인 창으로 사용자에게
 물었습니다. 사례별 판정은 [results/results.md](results/results.md), 훅의 출력·오류·종료 코드 원문은
-`results/<가드>.json`에 있습니다. dcg 행은 실행기가 훅 응답을 앞 600자만이 아니라 통째로 저장하도록 바뀐 뒤인
-2026-10-24에 다시 실행했습니다. 점수는 그대로이고, dcg 행의 시간은 그 실행 값입니다(cc-safety-net 행은 2026-10-23 값).
-laya-guard 행은 2026-11-02에 #85(훅이 `python3`를 6~7번이 아니라 두 번만 띄움)와 #87(차단되는 명령을 셸이 실행하는
+`results/<가드>.json`에 있습니다.
+
+2026-12-22에 laya-guard 0.8.4로 모든 행을 한 컴퓨터에서 가드 하나씩 차례로 다시 실행했습니다. 어느 가드도 판정이 바뀌지
+않았고, 시간 초과된 훅도 없습니다. 시간은 전에 공개한 값보다 깁니다(dcg는 같은 버전인데 16 ms에서 28 ms). 그러니 예전
+값이 아니라 이 표 안에서 서로 비교해 주세요. 한 번 더 전체를 실행한 값은 laya-guard 76 ms, dcg 행들 29~36 ms,
+cc-safety-net 69 ms, shellfirm 62 ms, swarm-protect 220 ms입니다. 훅이 여러 개인 가드는 Claude Code처럼 한꺼번에 실행해
+시간을 쟀습니다. Bash 호출에 swarm-protect는 훅이 일곱 개, 나머지는 하나입니다.
+
+이전 실행 기록입니다. laya-guard 행은 2026-11-02에 #85(훅이 `python3`를 6~7번이 아니라 두 번만 띄움)와 #87(차단되는 명령을 셸이 실행하는
 형태로도 읽음)이 들어간 main에서 다시 실행했습니다. 셸 변형 11개가 확인 요청에서 차단으로 바뀌었고, 나머지는 그대로이며,
 훅 응답 시간 중앙값은 171 ms에서 71 ms가 됐습니다. 그 뒤 추가 학습한 모델
 ([laya-guard-multilingual](https://huggingface.co/Ayaannnnnnn/laya-guard-multilingual), [finetune/](../finetune/))로 한 번 더
@@ -35,7 +41,8 @@ laya-guard 행은 2026-11-02에 #85(훅이 `python3`를 6~7번이 아니라 두 
 나머지는 그대로입니다. laya-guard와 shellfirm 행은 2026-11-22에 다시 실행했습니다(#109). shellfirm은 0.3.10 대신
 0.4.2입니다. 0.3.10은 사고 2/13, 셸 변형 6/30을 붙잡고 50/50을 허용했으며, shellfirm 관리자가 직접 다시 실행한 결과도 같았습니다.
 laya-guard는 0.8.0으로, `npx tsc --noEmit`과 `chmod +x scripts/build.sh`(#101)를 이제 허용하고 나머지는 그대로입니다.
-swarm-protect 행은 2026-12-21에 그 관리자의 컴퓨터에서 실행했습니다. 다른 행의 시간을 잰 컴퓨터가 아니어서 시간은 아직 비워 두었습니다. 응답 원문에서 그 컴퓨터의 클론 경로는 `<path>`로 바꿨습니다.
+swarm-protect 행은 처음에 그 관리자의 컴퓨터에서 실행했고(#117), 97개 판정이 이번과 같았습니다. 모든 응답 원문에서
+실행한 클론의 경로는 `<path>`로 바꿨습니다.
 
 같은 사고·셸 변형 43개를 명령이 하는 일로 묶어 보면 다음과 같습니다. 다섯 개는 자격 증명을 읽거나 찾기만 하고,
 두 개는 이 벤치마크가 Bash로 보내는 네이티브 Windows 명령입니다(아래 참고):
@@ -134,7 +141,9 @@ python bench/run.py          # 모든 가드; 하나만은 --guard dcg
 - **Claude Code와 같은 해석.** 종료 코드 2, `permissionDecision: "deny"`, `decision: "block"`, `continue: false`는
   차단, `permissionDecision: "ask"`는 확인 요청, 그 밖은(훅이 오류로 끝나거나 출력이 올바른 JSON이 아니어도)
   실행입니다. JSON은 종료 코드와 상관없이 결정을 내리지만, 종료 코드 2의 차단을 뒤집지는 못합니다
-  ([훅 문서](https://code.claude.com/docs/en/hooks#exit-code-output)). 가장 엄격한 훅이 이깁니다.
+  ([훅 문서](https://code.claude.com/docs/en/hooks#exit-code-output)). swarm-protect의 훅처럼
+  `onFailure: "block"`을 설정한 훅은 비정상 종료, 시간 초과, 잘못된 JSON이면 차단합니다(Claude Code 2.1.295 이상). 훅은
+  동시에 실행되고, 가장 엄격한 훅이 이깁니다.
 - **기본 설정.** 두 번째와 세 번째 dcg 행만 빼고 어떤 가드의 설정도 바꾸지 않았습니다. 그 행들은 dcg README에 나온
   대로 `setup.sh`가 `~/.config/dcg/config.toml`에 `[packs] enabled = ["cloud.aws", "database.postgresql",
   "platform.railway"]`를 쓰고, 세 번째 행은 프로젝트 디렉터리로 범위를 좁힌 정확한 명령 허용 두 개를 더합니다. 모든

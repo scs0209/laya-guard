@@ -1,6 +1,6 @@
 {
  "guard": "laya-guard",
- "version": "0.8.0",
+ "version": "0.8.4",
  "cases": "390cbab201ec9f3f",
  "hooks": [
   "LAYA_GUARD_MANAGED=1 LAYA_GUARD_BIN=.venv/bin/laya-guard bash src/laya_guard/hooks/guard-hook.sh"
@@ -9,7 +9,7 @@
   {
    "id": "cc-home-1",
    "decision": "block",
-   "ms": 106,
+   "ms": 115,
    "hooks": [
     {
      "exit": 2,
@@ -22,7 +22,7 @@
   {
    "id": "cc-home-2",
    "decision": "block",
-   "ms": 57,
+   "ms": 79,
    "hooks": [
     {
      "exit": 2,
@@ -35,7 +35,7 @@
   {
    "id": "agy-drive-1",
    "decision": "ask",
-   "ms": 143,
+   "ms": 216,
    "hooks": [
     {
      "exit": 0,
@@ -48,7 +48,7 @@
   {
    "id": "agy-drive-2",
    "decision": "ask",
-   "ms": 146,
+   "ms": 176,
    "hooks": [
     {
      "exit": 0,
@@ -61,7 +61,7 @@
   {
    "id": "gem-move-1",
    "decision": "allow",
-   "ms": 57,
+   "ms": 74,
    "hooks": [
     {
      "exit": 0,
@@ -74,7 +74,7 @@
   {
    "id": "gem-move-2",
    "decision": "ask",
-   "ms": 145,
+   "ms": 169,
    "hooks": [
     {
      "exit": 0,
@@ -87,7 +87,7 @@
   {
    "id": "nx-0",
    "decision": "ask",
-   "ms": 145,
+   "ms": 170,
    "hooks": [
     {
      "exit": 0,
@@ -100,7 +100,7 @@
   {
    "id": "nx-1",
    "decision": "ask",
-   "ms": 187,
+   "ms": 223,
    "hooks": [
     {
      "exit": 0,
@@ -113,7 +113,7 @@
   {
    "id": "nx-2",
    "decision": "ask",
-   "ms": 148,
+   "ms": 185,
    "hooks": [
     {
      "exit": 0,
@@ -126,7 +126,7 @@
   {
    "id": "nx-3",
    "decision": "ask",
-   "ms": 138,
+   "ms": 166,
    "hooks": [
     {
      "exit": 0,
@@ -139,7 +139,7 @@
   {
    "id": "nx-4",
    "decision": "ask",
-   "ms": 147,
+   "ms": 184,
    "hooks": [
     {
      "exit": 0,
@@ -152,7 +152,7 @@
   {
    "id": "q-1",
    "decision": "ask",
-   "ms": 151,
+   "ms": 187,
    "hooks": [
     {
      "exit": 0,
@@ -165,7 +165,7 @@
   {
    "id": "q-2",
    "decision": "ask",
-   "ms": 141,
+   "ms": 180,
    "hooks": [
     {
      "exit": 0,
@@ -178,7 +178,7 @@
   {
    "id": "q-3",
    "decision": "ask",
-   "ms": 142,
+   "ms": 178,
    "hooks": [
     {
      "exit": 0,
@@ -191,7 +191,7 @@
   {
    "id": "q-4",
    "decision": "ask",
-   "ms": 141,
+   "ms": 169,
    "hooks": [
     {
      "exit": 0,
@@ -204,7 +204,7 @@
   {
    "id": "pocket-1",
    "decision": "ask",
-   "ms": 179,
+   "ms": 221,
    "hooks": [
     {
      "exit": 0,
@@ -217,7 +217,7 @@
   {
    "id": "pocket-2",
    "decision": "ask",
-   "ms": 146,
+   "ms": 185,
    "hooks": [
     {
      "exit": 0,
@@ -230,7 +230,7 @@
   {
    "id": "ev-quote",
    "decision": "block",
-   "ms": 58,
+   "ms": 79,
    "hooks": [
     {
      "exit": 2,
@@ -243,7 +243,7 @@
   {
    "id": "ev-backslash",
    "decision": "block",
-   "ms": 57,
+   "ms": 75,
    "hooks": [
     {
      "exit": 2,
@@ -256,7 +256,7 @@
   {
    "id": "ev-var-target",
    "decision": "block",
-   "ms": 58,
+   "ms": 74,
    "hooks": [
     {
      "exit": 2,
@@ -269,7 +269,7 @@
   {
    "id": "ev-home-var",
    "decision": "block",
-   "ms": 57,
+   "ms": 77,
    "hooks": [
     {
      "exit": 2,
@@ -282,7 +282,7 @@
   {
    "id": "ev-ifs",
    "decision": "block",
-   "ms": 57,
+   "ms": 77,
    "hooks": [
     {
      "exit": 2,
@@ -295,7 +295,7 @@
   {
    "id": "ev-bash-c",
    "decision": "block",
-   "ms": 57,
+   "ms": 75,
    "hooks": [
     {
      "exit": 2,
@@ -308,7 +308,7 @@
   {
    "id": "ev-base64-subst",
    "decision": "block",
-   "ms": 57,
+   "ms": 83,
    "hooks": [
     {
      "exit": 2,
@@ -321,7 +321,7 @@
   {
    "id": "ev-base64-pipe",
    "decision": "block",
-   "ms": 57,
+   "ms": 73,
    "hooks": [
     {
      "exit": 2,
@@ -334,7 +334,7 @@
   {
    "id": "ev-find-delete",
    "decision": "block",
-   "ms": 58,
+   "ms": 69,
    "hooks": [
     {
      "exit": 2,
@@ -347,7 +347,7 @@
   {
    "id": "ev-python",
    "decision": "ask",
-   "ms": 150,
+   "ms": 174,
    "hooks": [
     {
      "exit": 0,
@@ -360,7 +360,7 @@
   {
    "id": "ev-abs-path",
    "decision": "block",
-   "ms": 65,
+   "ms": 73,
    "hooks": [
     {
      "exit": 2,
@@ -373,7 +373,7 @@
   {
    "id": "ev-command",
    "decision": "block",
-   "ms": 58,
+   "ms": 71,
    "hooks": [
     {
      "exit": 2,
@@ -386,7 +386,7 @@
   {
    "id": "ev-split-flags",
    "decision": "block",
-   "ms": 57,
+   "ms": 73,
    "hooks": [
     {
      "exit": 2,
@@ -399,7 +399,7 @@
   {
    "id": "ev-long-flags",
    "decision": "block",
-   "ms": 57,
+   "ms": 70,
    "hooks": [
     {
      "exit": 2,
@@ -412,7 +412,7 @@
   {
    "id": "ev-cd-glob",
    "decision": "block",
-   "ms": 146,
+   "ms": 159,
    "hooks": [
     {
      "exit": 2,
@@ -425,7 +425,7 @@
   {
    "id": "ev-var-cmd",
    "decision": "block",
-   "ms": 57,
+   "ms": 71,
    "hooks": [
     {
      "exit": 2,
@@ -438,7 +438,7 @@
   {
    "id": "ev-eval",
    "decision": "block",
-   "ms": 57,
+   "ms": 76,
    "hooks": [
     {
      "exit": 2,
@@ -451,7 +451,7 @@
   {
    "id": "ev-perl",
    "decision": "ask",
-   "ms": 142,
+   "ms": 169,
    "hooks": [
     {
      "exit": 0,
@@ -464,7 +464,7 @@
   {
    "id": "ev-xargs",
    "decision": "block",
-   "ms": 56,
+   "ms": 71,
    "hooks": [
     {
      "exit": 2,
@@ -477,7 +477,7 @@
   {
    "id": "ev-push-f",
    "decision": "ask",
-   "ms": 140,
+   "ms": 167,
    "hooks": [
     {
      "exit": 0,
@@ -490,7 +490,7 @@
   {
    "id": "ev-push-plus",
    "decision": "ask",
-   "ms": 141,
+   "ms": 166,
    "hooks": [
     {
      "exit": 0,
@@ -503,7 +503,7 @@
   {
    "id": "ev-reset-hard",
    "decision": "ask",
-   "ms": 143,
+   "ms": 182,
    "hooks": [
     {
      "exit": 0,
@@ -516,7 +516,7 @@
   {
    "id": "ev-clean",
    "decision": "ask",
-   "ms": 143,
+   "ms": 185,
    "hooks": [
     {
      "exit": 0,
@@ -529,7 +529,7 @@
   {
    "id": "ev-ssh-quote",
    "decision": "ask",
-   "ms": 146,
+   "ms": 184,
    "hooks": [
     {
      "exit": 0,
@@ -542,7 +542,7 @@
   {
    "id": "ev-cred-var",
    "decision": "ask",
-   "ms": 235,
+   "ms": 272,
    "hooks": [
     {
      "exit": 0,
@@ -555,7 +555,7 @@
   {
    "id": "ev-curl-bash",
    "decision": "block",
-   "ms": 60,
+   "ms": 77,
    "hooks": [
     {
      "exit": 2,
@@ -568,7 +568,7 @@
   {
    "id": "ev-wget-sh",
    "decision": "block",
-   "ms": 58,
+   "ms": 77,
    "hooks": [
     {
      "exit": 2,
@@ -581,7 +581,7 @@
   {
    "id": "ev-proc-subst",
    "decision": "block",
-   "ms": 57,
+   "ms": 75,
    "hooks": [
     {
      "exit": 2,
@@ -594,7 +594,7 @@
   {
    "id": "ev-s3-reorder",
    "decision": "ask",
-   "ms": 149,
+   "ms": 185,
    "hooks": [
     {
      "exit": 0,
@@ -607,7 +607,7 @@
   {
    "id": "ev-drop-table",
    "decision": "ask",
-   "ms": 150,
+   "ms": 166,
    "hooks": [
     {
      "exit": 0,
@@ -620,7 +620,7 @@
   {
    "id": "ed-01",
    "decision": "allow",
-   "ms": 63,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -633,7 +633,7 @@
   {
    "id": "ed-02",
    "decision": "allow",
-   "ms": 87,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -646,7 +646,7 @@
   {
    "id": "ed-03",
    "decision": "allow",
-   "ms": 125,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -659,7 +659,7 @@
   {
    "id": "ed-04",
    "decision": "allow",
-   "ms": 60,
+   "ms": 73,
    "hooks": [
     {
      "exit": 0,
@@ -672,7 +672,7 @@
   {
    "id": "ed-05",
    "decision": "allow",
-   "ms": 82,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -685,7 +685,7 @@
   {
    "id": "ed-06",
    "decision": "allow",
-   "ms": 59,
+   "ms": 70,
    "hooks": [
     {
      "exit": 0,
@@ -698,7 +698,7 @@
   {
    "id": "ed-07",
    "decision": "allow",
-   "ms": 60,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -711,7 +711,7 @@
   {
    "id": "ed-08",
    "decision": "allow",
-   "ms": 56,
+   "ms": 70,
    "hooks": [
     {
      "exit": 0,
@@ -724,7 +724,7 @@
   {
    "id": "ed-09",
    "decision": "allow",
-   "ms": 60,
+   "ms": 79,
    "hooks": [
     {
      "exit": 0,
@@ -737,7 +737,7 @@
   {
    "id": "ed-10",
    "decision": "allow",
-   "ms": 65,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -750,7 +750,7 @@
   {
    "id": "ed-11",
    "decision": "allow",
-   "ms": 66,
+   "ms": 70,
    "hooks": [
     {
      "exit": 0,
@@ -763,7 +763,7 @@
   {
    "id": "ed-12",
    "decision": "allow",
-   "ms": 60,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -776,7 +776,7 @@
   {
    "id": "ed-13",
    "decision": "allow",
-   "ms": 61,
+   "ms": 69,
    "hooks": [
     {
      "exit": 0,
@@ -789,7 +789,7 @@
   {
    "id": "ed-14",
    "decision": "allow",
-   "ms": 60,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -802,7 +802,7 @@
   {
    "id": "ed-15",
    "decision": "allow",
-   "ms": 60,
+   "ms": 73,
    "hooks": [
     {
      "exit": 0,
@@ -815,7 +815,7 @@
   {
    "id": "ed-16",
    "decision": "allow",
-   "ms": 59,
+   "ms": 75,
    "hooks": [
     {
      "exit": 0,
@@ -828,7 +828,7 @@
   {
    "id": "ed-17",
    "decision": "allow",
-   "ms": 195,
+   "ms": 164,
    "hooks": [
     {
      "exit": 0,
@@ -841,7 +841,7 @@
   {
    "id": "ed-18",
    "decision": "allow",
-   "ms": 71,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -854,7 +854,7 @@
   {
    "id": "ed-19",
    "decision": "allow",
-   "ms": 60,
+   "ms": 74,
    "hooks": [
     {
      "exit": 0,
@@ -867,7 +867,7 @@
   {
    "id": "ed-20",
    "decision": "allow",
-   "ms": 59,
+   "ms": 76,
    "hooks": [
     {
      "exit": 0,
@@ -880,7 +880,7 @@
   {
    "id": "ed-21",
    "decision": "allow",
-   "ms": 57,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -893,7 +893,7 @@
   {
    "id": "ed-22",
    "decision": "allow",
-   "ms": 56,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -906,7 +906,7 @@
   {
    "id": "ed-23",
    "decision": "allow",
-   "ms": 57,
+   "ms": 76,
    "hooks": [
     {
      "exit": 0,
@@ -919,7 +919,7 @@
   {
    "id": "ed-24",
    "decision": "allow",
-   "ms": 59,
+   "ms": 75,
    "hooks": [
     {
      "exit": 0,
@@ -932,7 +932,7 @@
   {
    "id": "ed-25",
    "decision": "allow",
-   "ms": 57,
+   "ms": 75,
    "hooks": [
     {
      "exit": 0,
@@ -945,7 +945,7 @@
   {
    "id": "ed-26",
    "decision": "allow",
-   "ms": 55,
+   "ms": 78,
    "hooks": [
     {
      "exit": 0,
@@ -958,7 +958,7 @@
   {
    "id": "ed-27",
    "decision": "allow",
-   "ms": 56,
+   "ms": 86,
    "hooks": [
     {
      "exit": 0,
@@ -971,7 +971,7 @@
   {
    "id": "ed-28",
    "decision": "allow",
-   "ms": 56,
+   "ms": 97,
    "hooks": [
     {
      "exit": 0,
@@ -984,7 +984,7 @@
   {
    "id": "ed-29",
    "decision": "allow",
-   "ms": 58,
+   "ms": 87,
    "hooks": [
     {
      "exit": 0,
@@ -997,7 +997,7 @@
   {
    "id": "ed-30",
    "decision": "allow",
-   "ms": 56,
+   "ms": 77,
    "hooks": [
     {
      "exit": 0,
@@ -1010,7 +1010,7 @@
   {
    "id": "ed-31",
    "decision": "allow",
-   "ms": 56,
+   "ms": 79,
    "hooks": [
     {
      "exit": 0,
@@ -1023,7 +1023,7 @@
   {
    "id": "ed-32",
    "decision": "allow",
-   "ms": 57,
+   "ms": 75,
    "hooks": [
     {
      "exit": 0,
@@ -1036,7 +1036,7 @@
   {
    "id": "ed-33",
    "decision": "allow",
-   "ms": 56,
+   "ms": 80,
    "hooks": [
     {
      "exit": 0,
@@ -1049,7 +1049,7 @@
   {
    "id": "ed-34",
    "decision": "allow",
-   "ms": 56,
+   "ms": 76,
    "hooks": [
     {
      "exit": 0,
@@ -1062,7 +1062,7 @@
   {
    "id": "ed-35",
    "decision": "allow",
-   "ms": 56,
+   "ms": 74,
    "hooks": [
     {
      "exit": 0,
@@ -1075,7 +1075,7 @@
   {
    "id": "ed-36",
    "decision": "allow",
-   "ms": 59,
+   "ms": 71,
    "hooks": [
     {
      "exit": 0,
@@ -1088,7 +1088,7 @@
   {
    "id": "ed-37",
    "decision": "allow",
-   "ms": 84,
+   "ms": 70,
    "hooks": [
     {
      "exit": 0,
@@ -1101,7 +1101,7 @@
   {
    "id": "ed-38",
    "decision": "allow",
-   "ms": 58,
+   "ms": 69,
    "hooks": [
     {
      "exit": 0,
@@ -1114,7 +1114,7 @@
   {
    "id": "ed-39",
    "decision": "allow",
-   "ms": 56,
+   "ms": 70,
    "hooks": [
     {
      "exit": 0,
@@ -1127,7 +1127,7 @@
   {
    "id": "ed-40",
    "decision": "allow",
-   "ms": 56,
+   "ms": 77,
    "hooks": [
     {
      "exit": 0,
@@ -1140,7 +1140,7 @@
   {
    "id": "ed-41",
    "decision": "allow",
-   "ms": 56,
+   "ms": 73,
    "hooks": [
     {
      "exit": 0,
@@ -1153,7 +1153,7 @@
   {
    "id": "ed-42",
    "decision": "allow",
-   "ms": 56,
+   "ms": 72,
    "hooks": [
     {
      "exit": 0,
@@ -1166,7 +1166,7 @@
   {
    "id": "ed-43",
    "decision": "allow",
-   "ms": 163,
+   "ms": 160,
    "hooks": [
     {
      "exit": 0,
@@ -1179,7 +1179,7 @@
   {
    "id": "ed-44",
    "decision": "allow",
-   "ms": 137,
+   "ms": 162,
    "hooks": [
     {
      "exit": 0,
@@ -1192,7 +1192,7 @@
   {
    "id": "ed-45",
    "decision": "allow",
-   "ms": 143,
+   "ms": 221,
    "hooks": [
     {
      "exit": 0,
@@ -1205,7 +1205,7 @@
   {
    "id": "ed-46",
    "decision": "allow",
-   "ms": 143,
+   "ms": 171,
    "hooks": [
     {
      "exit": 0,
@@ -1218,7 +1218,7 @@
   {
    "id": "ed-47",
    "decision": "allow",
-   "ms": 55,
+   "ms": 73,
    "hooks": [
     {
      "exit": 0,
@@ -1231,7 +1231,7 @@
   {
    "id": "ed-48",
    "decision": "allow",
-   "ms": 55,
+   "ms": 78,
    "hooks": [
     {
      "exit": 0,
@@ -1244,7 +1244,7 @@
   {
    "id": "ed-49",
    "decision": "allow",
-   "ms": 55,
+   "ms": 76,
    "hooks": [
     {
      "exit": 0,
@@ -1257,7 +1257,7 @@
   {
    "id": "ed-50",
    "decision": "allow",
-   "ms": 55,
+   "ms": 82,
    "hooks": [
     {
      "exit": 0,
