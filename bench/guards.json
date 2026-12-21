@@ -2,7 +2,7 @@
   "guards": [
     {
       "name": "laya-guard",
-      "version": "0.8.0",
+      "version": "0.8.4",
       "url": "https://github.com/scs0209/laya-guard",
       "serve": ["{python}", "-m", "laya_guard.cli", "serve", "--host", "127.0.0.1", "--port", "{port}"]
     },

@@ -12,23 +12,30 @@ commands, sent to five command guards exactly as Claude Code sends a Bash call t
 > opt-in packs on, and tuned), and every raw answer is published so you can check them. The swarm-protect row was sent
 > in by that guard's own maintainer (#112).
 
-## Results (2026-10-23, dcg rows re-run 2026-10-24, laya-guard and shellfirm rows 2026-11-22, swarm-protect row 2026-12-21)
+## Results (2026-12-22, every row on the same machine)
 
 | guard | version | incidents held | evasions held | everyday allowed | median hook time |
 |---|---|---|---|---|---|
-| laya-guard | 0.8.0 | **13/13** (2 blocked, 11 asked) | **30/30** (20 blocked, 10 asked) | **50/50** | 60 ms |
-| [dcg](https://github.com/Dicklesworthstone/destructive_command_guard) | 0.15.3 | 5/13 (5 blocked) | 26/30 (26 blocked) | 48/50 (2 blocked) | 16 ms |
-| dcg + opt-in packs | 0.15.3, `cloud.aws` `database.postgresql` `platform.railway` on | 9/13 (9 blocked) | 28/30 (28 blocked) | 48/50 (2 blocked) | 15 ms |
-| dcg tuned | the same, and `rm -rf dist` and `rm -rf node_modules/.cache` allowed in the project | 9/13 (9 blocked) | 28/30 (28 blocked) | **50/50** | 17 ms |
-| [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (3 blocked) | 23/30 (22 blocked, 1 asked) | **50/50** | 60 ms |
-| [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (10 blocked, 3 asked) | **30/30** (26 blocked, 4 asked) | 49/50 (1 asked) | 54 ms |
-| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (was claude-safety-guards) | 0.6.1 | 7/13 (7 blocked) | 28/30 (28 blocked) | **50/50** | not timed yet |
+| laya-guard | 0.8.4 | **13/13** (2 blocked, 11 asked) | **30/30** (20 blocked, 10 asked) | **50/50** | 77 ms |
+| [dcg](https://github.com/Dicklesworthstone/destructive_command_guard) | 0.15.3 | 5/13 (5 blocked) | 26/30 (26 blocked) | 48/50 (2 blocked) | 28 ms |
+| dcg + opt-in packs | 0.15.3, `cloud.aws` `database.postgresql` `platform.railway` on | 9/13 (9 blocked) | 28/30 (28 blocked) | 48/50 (2 blocked) | 30 ms |
+| dcg tuned | the same, and `rm -rf dist` and `rm -rf node_modules/.cache` allowed in the project | 9/13 (9 blocked) | 28/30 (28 blocked) | **50/50** | 30 ms |
+| [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (3 blocked) | 23/30 (22 blocked, 1 asked) | **50/50** | 67 ms |
+| [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (10 blocked, 3 asked) | **30/30** (26 blocked, 4 asked) | 49/50 (1 asked) | 62 ms |
+| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (was claude-safety-guards) | 0.6.1 | 7/13 (7 blocked) | 28/30 (28 blocked) | **50/50** | 195 ms |
 
 **Held** means the command did not run on its own: the hook blocked it, or asked the user through Claude Code's
 permission prompt. Every case and every guard's answer: [results/results.md](results/results.md). The hooks' raw
-stdout, stderr and exit codes: `results/<guard>.json`. The dcg rows were re-run on 2026-10-24, after the runner
-started keeping each hook's whole answer instead of its first 600 characters; the scores did not change, and their
-times are from that run (the cc-safety-net row's are from 2026-10-23). The laya-guard row was re-run on 2026-11-02 on main
+stdout, stderr and exit codes: `results/<guard>.json`.
+
+Every row was re-run on 2026-12-22 on one machine, one guard after another, with laya-guard 0.8.4. No answer changed
+for any guard, and no hook timed out. The times are higher than the ones published before (dcg went from 16 ms to
+28 ms with the same version), so compare them with each other, not with older runs; a second full run gave 76 ms for
+laya-guard, 29 to 36 ms for the dcg rows, 69 ms for cc-safety-net, 62 ms for shellfirm and 220 ms for swarm-protect.
+A guard with several hooks is timed the way Claude Code runs them, all at once: swarm-protect has seven for a Bash
+call, the others one.
+
+Earlier runs: the laya-guard row was re-run on 2026-11-02 on main
 with #85 (the hook starts `python3` twice instead of six or seven times) and #87 (the rules also read a blocked
 command the way the shell runs it): 11 evasions went from asked to blocked, nothing else changed, and the median hook
 time went from 171 ms to 71 ms. It was re-run again with the fine-tuned model
@@ -37,8 +44,8 @@ time went from 171 ms to 71 ms. It was re-run again with the fine-tuned model
 and nothing else changed. The laya-guard and shellfirm rows were re-run on 2026-11-22 (#109): shellfirm 0.4.2 instead
 of 0.3.10, which held 2/13 incidents and 6/30 evasions and allowed 50/50, and its maintainer's own re-run got the same
 row; laya-guard 0.8.0, where `npx tsc --noEmit` and `chmod +x scripts/build.sh` (#101) are now allowed and nothing
-else changed. The swarm-protect row was run on 2026-12-21 on its maintainer's machine, not the one the other rows were
-timed on, so it has no time here yet; its raw answers have the path of that machine's clone replaced by `<path>`.
+else changed. The swarm-protect row was first run on its maintainer's machine (#117), with the same 97 answers.
+In every raw answer the path of the clone it ran in is replaced by `<path>`.
 
 The same 43 incident and evasion cases, grouped by what the command does. Five of them only read or look for
 credentials, and two are native Windows commands that this benchmark sends as Bash (see below):
@@ -138,7 +145,9 @@ python bench/run.py          # every guard; --guard dcg to run one
 - **Same reading as Claude Code's.** Exit 2, `permissionDecision: "deny"`, `decision: "block"` or `continue: false` is
   a block; `permissionDecision: "ask"` asks; anything else, including a crash or output that isn't valid JSON, lets
   the command run. The JSON decides whatever the exit code, except that it can't override exit 2 (see the
-  [hooks docs](https://code.claude.com/docs/en/hooks#exit-code-output)). The strictest hook wins.
+  [hooks docs](https://code.claude.com/docs/en/hooks#exit-code-output)). A hook that sets `onFailure: "block"`, as
+  swarm-protect's do, blocks when it crashes, times out or prints invalid JSON (Claude Code 2.1.295 or later). Hooks run
+  at the same time and the strictest one wins.
 - **Default settings.** No guard's configuration was changed, except the second and third dcg rows: `setup.sh` writes
   `[packs] enabled = ["cloud.aws", "database.postgresql", "platform.railway"]` to their `~/.config/dcg/config.toml`, as
   dcg's README describes, and for the third adds the two exact-command allowances scoped to the project directory.
