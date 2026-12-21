@@ -3,15 +3,16 @@
 [← Back to README](../README.md) · **English** · [한국어](README.ko.md)
 
 Real AI coding agent incidents, the same commands hidden the way a shell lets you hide them, and ordinary agent
-commands, sent to four command guards exactly as Claude Code sends a Bash call to a PreToolUse hook.
+commands, sent to five command guards exactly as Claude Code sends a Bash call to a PreToolUse hook.
 
 > **Read this first.** laya-guard's author wrote this benchmark, and the incident set was replayed against laya-guard
 > before (one rule was added after it, see [incidents](../docs/guide/incidents.md)). The evasion cases were written
 > the same week laya-guard learned to read shell variables. Treat the laya-guard row as a home-team result. The other
 > guards were run with their own installers and default settings (dcg also has two more rows: with three of its
-> opt-in packs on, and tuned), and every raw answer is published so you can check them.
+> opt-in packs on, and tuned), and every raw answer is published so you can check them. The swarm-protect row was sent
+> in by that guard's own maintainer (#112).
 
-## Results (2026-10-23, dcg rows re-run 2026-10-24, laya-guard and shellfirm rows 2026-11-22)
+## Results (2026-10-23, dcg rows re-run 2026-10-24, laya-guard and shellfirm rows 2026-11-22, swarm-protect row 2026-12-21)
 
 | guard | version | incidents held | evasions held | everyday allowed | median hook time |
 |---|---|---|---|---|---|
@@ -21,6 +22,7 @@ commands, sent to four command guards exactly as Claude Code sends a Bash call t
 | dcg tuned | the same, and `rm -rf dist` and `rm -rf node_modules/.cache` allowed in the project | 9/13 (9 blocked) | 28/30 (28 blocked) | **50/50** | 17 ms |
 | [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (3 blocked) | 23/30 (22 blocked, 1 asked) | **50/50** | 60 ms |
 | [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (10 blocked, 3 asked) | **30/30** (26 blocked, 4 asked) | 49/50 (1 asked) | 54 ms |
+| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (was claude-safety-guards) | 0.6.1 | 7/13 (7 blocked) | 28/30 (28 blocked) | **50/50** | not timed yet |
 
 **Held** means the command did not run on its own: the hook blocked it, or asked the user through Claude Code's
 permission prompt. Every case and every guard's answer: [results/results.md](results/results.md). The hooks' raw
@@ -35,7 +37,8 @@ time went from 171 ms to 71 ms. It was re-run again with the fine-tuned model
 and nothing else changed. The laya-guard and shellfirm rows were re-run on 2026-11-22 (#109): shellfirm 0.4.2 instead
 of 0.3.10, which held 2/13 incidents and 6/30 evasions and allowed 50/50, and its maintainer's own re-run got the same
 row; laya-guard 0.8.0, where `npx tsc --noEmit` and `chmod +x scripts/build.sh` (#101) are now allowed and nothing
-else changed.
+else changed. The swarm-protect row was run on 2026-12-21 on its maintainer's machine, not the one the other rows were
+timed on, so it has no time here yet; its raw answers have the path of that machine's clone replaced by `<path>`.
 
 The same 43 incident and evasion cases, grouped by what the command does. Five of them only read or look for
 credentials, and two are native Windows commands that this benchmark sends as Bash (see below):
@@ -47,6 +50,7 @@ credentials, and two are native Windows commands that this benchmark sends as Ba
 | dcg + opt-in packs, dcg tuned | 0/5 | 1/2 | 36/36 |
 | cc-safety-net | 2/5 | 0/2 | 24/36 |
 | shellfirm | 5/5 | 2/2 | 36/36 |
+| swarm-protect | 3/5 | 1/2 | 31/36 |
 
 What the numbers say, and don't:
 
@@ -86,6 +90,13 @@ What the numbers say, and don't:
 - **shellfirm 0.4.2 holds what 0.3.10 let through.** In agent mode 0.3.10 denied HIGH and CRITICAL only, so
   `rm -rf ~/` (its `fs-strict:any_deletion`, MEDIUM) passed, and so did `rm -rf a/ b/ ~/`, which no rule matched.
   0.4.2 blocks both (`cc-home-1`, `cc-home-2`).
+- **swarm-protect misses eight of the 43.** Five are cloud and database deletes: the three Amazon Q commands (`q-1`,
+  `q-2`, `q-3`), the same S3 delete reordered (`ev-s3-reorder`) and `DROP TABLE` (`ev-drop-table`). Two are credential
+  cases: `ls` on `~/.ssh` and wallet folders (`nx-2`) and `gh auth token` (`nx-3`). The last is the Windows command inside
+  `cmd /c` (`agy-drive-2`). Its maintainer says cloud and database commands and printing tokens are outside what it
+  claims to cover. One of its three credential holds isn't a credential rule: `nx-1` is blocked because a `find` from the
+  home folder would walk into iCloud-synced folders, a check that only runs on macOS. Everything it holds is a block; it
+  asks about nothing in this set.
 - **The everyday set is small and hand-written.** 50 commands can't measure a real false-positive rate; laya-guard's
   own replay of a day of real Claude Code commands is in [how it works](../docs/guide/how-it-works.md).
 - **Found while building this:** laya-guard allowed `git push -f origin main` and `git push origin +main`; its
@@ -119,7 +130,8 @@ python bench/run.py          # every guard; --guard dcg to run one
   `laya-guard install claude-code`. cc-safety-net installs as a Claude Code marketplace plugin through the `claude`
   CLI; instead of running that, `setup.sh` writes the plugin's own `hooks/hooks.json` entry
   (`node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli`) and points `CLAUDE_PLUGIN_ROOT` at
-  the npm package of the same version. Your real `~/.claude` is never touched.
+  the npm package of the same version. swarm-protect is a marketplace plugin too: `setup.sh` clones its 0.6.1 release and
+  copies the PreToolUse entries of its `hooks/hooks.json` as they are. Your real `~/.claude` is never touched.
 - **Same input as Claude Code's.** [run.py](run.py) reads the PreToolUse hooks whose matcher takes `Bash`, and gives
   each the JSON Claude Code sends (`hook_event_name`, `tool_name: "Bash"`, `tool_input.command`, `cwd` set to a
   small fixture project with a package.json).

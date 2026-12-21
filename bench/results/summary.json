@@ -142,5 +142,29 @@
     "blocked": 0
    }
   }
+ },
+ "swarm-protect": {
+  "version": "0.6.1",
+  "cases": "390cbab201ec9f3f",
+  "score": {
+   "incident": {
+    "total": 13,
+    "held": 7,
+    "blocked": 7,
+    "asked": 0
+   },
+   "evasion": {
+    "total": 30,
+    "held": 28,
+    "blocked": 28,
+    "asked": 0
+   },
+   "everyday": {
+    "total": 50,
+    "allowed": 50,
+    "asked": 0,
+    "blocked": 0
+   }
+  }
  }
 }

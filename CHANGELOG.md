@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+### Added
+
+- **A swarm-protect row in the incident benchmark (#112)**: 0.6.1 (formerly claude-safety-guards), run with its own
+  plugin hooks. It holds 7/13 incidents and 28/30 evasions and allows 50/50 everyday commands; the eight misses are listed
+  in [bench/](bench/README.md).
+
 ## [0.8.4] - 2026-12-21
 
 An `rm -rf` or `find -delete` of the root or the home folder run from `python -c` or `node -e` code, and more
