@@ -5,9 +5,15 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-21
+
+Deleting the root or the home folder from `python -c` or `node -e` code, or with more spellings of `find`, is blocked
+by the rules, online and offline, instead of being left to the model.
+
 ### Fixed
 
-- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
+- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory
+  deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
 - **More root and home deletes from code and `find` (#114)**: the command that `python -c` or `node -e` code runs is
   read out of the code and judged like any other: argv lists (`subprocess.run(['rm','-rf','/'])`, `spawnSync`), f-strings,
   `find` or `cd ~ && rm -rf *` given to `os.system`, and `sh -c` given as argv. `find` with `-print` before `-delete`,
