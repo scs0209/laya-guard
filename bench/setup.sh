@@ -18,6 +18,7 @@ DCG_ASSET=dcg-aarch64-apple-darwin.tar.xz
 DCG_SHA256=50a1a50762299c7e4b5ebaf3f932f45066c8e7c86a1d5d419b01babd1e2698d7
 CCSN_VERSION=2.6.18
 SHELLFIRM_VERSION=0.4.2
+SWARM_PROTECT_COMMIT=7b9568cc7ded3b01809ef1e95260d2149edd5551      # v0.6.1
 
 fresh_home() { rm -rf "$TOOLS/$1/home"; mkdir -p "$TOOLS/$1/home"; }
 in_home() { local g=$1; shift; (cd "$TOOLS/$g/home" && HOME="$TOOLS/$g/home" XDG_CONFIG_HOME="$TOOLS/$g/home/.config" "$@"); }
@@ -104,8 +105,21 @@ setup_shellfirm() {
   in_home shellfirm env PATH="$d/node_modules/.bin:$PATH" shellfirm connect claude-code --hooks-only >/dev/null
 }
 
+setup_swarm-protect() {
+  fresh_home swarm-protect
+  local d="$TOOLS/swarm-protect"
+  rm -rf "$d/plugin"
+  git clone --quiet https://github.com/marliechorgan/swarm-protect "$d/plugin"
+  git -C "$d/plugin" checkout --quiet "$SWARM_PROTECT_COMMIT"
+  # A Claude Code marketplace plugin too. Its own hooks/hooks.json entries for PreToolUse are copied as they are, with
+  # CLAUDE_PLUGIN_ROOT pointing at the clone (run.py sets it), instead of running the claude CLI here.
+  mkdir -p "$d/home/.claude"
+  "$PY" -c 'import json, sys; json.dump({"hooks": {"PreToolUse": json.load(sys.stdin)["hooks"]["PreToolUse"]}}, sys.stdout, indent=2)' \
+    < "$d/plugin/hooks/hooks.json" > "$d/home/.claude/settings.json"
+}
+
 guards=("$@")
-[ ${#guards[@]} -eq 0 ] && guards=(laya-guard dcg dcg-packs dcg-tuned cc-safety-net shellfirm)
+[ ${#guards[@]} -eq 0 ] && guards=(laya-guard dcg dcg-packs dcg-tuned cc-safety-net shellfirm swarm-protect)
 for g in "${guards[@]}"; do
   echo "== $g"
   mkdir -p "$TOOLS/$g"

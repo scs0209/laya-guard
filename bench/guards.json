@@ -32,6 +32,12 @@
       "version": "0.4.2",
       "url": "https://github.com/kaplanelad/shellfirm",
       "path": ["node_modules/.bin"]
+    },
+    {
+      "name": "swarm-protect",
+      "version": "0.6.1",
+      "url": "https://github.com/marliechorgan/swarm-protect",
+      "plugin_root": "plugin"
     }
   ]
 }

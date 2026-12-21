@@ -2,16 +2,16 @@
 
 [← README로](../README.ko.md) · [English](README.md) · **한국어**
 
-실제 AI 코딩 에이전트 사고 명령, 셸이 허용하는 방식으로 그 명령을 감춘 변형, 평범한 에이전트 명령을 네 가지 명령
+실제 AI 코딩 에이전트 사고 명령, 셸이 허용하는 방식으로 그 명령을 감춘 변형, 평범한 에이전트 명령을 다섯 가지 명령
 가드에 넣었습니다. Claude Code가 Bash 호출을 PreToolUse 훅에 보내는 방식 그대로입니다.
 
 > **먼저 읽어 주세요.** 이 벤치마크는 laya-guard 작성자가 만들었고, 사고 세트는 이전에 laya-guard로 재현해 본
 > 것입니다(그 뒤 규칙 하나를 추가했습니다, [사고 재현](../docs/ko/guide/incidents.md)). 셸 변형 사례는 laya-guard가
 > 셸 변수를 읽도록 바뀐 같은 주에 썼습니다. laya-guard 행은 홈 팀 결과로 봐 주세요. 다른 가드는 각자의 설치
 > 명령과 기본 설정으로 돌렸고(dcg는 옵트인 팩 세 개를 켠 행과 튜닝한 행이 더 있습니다), 모든 응답 원문을 공개해
-> 확인할 수 있게 했습니다.
+> 확인할 수 있게 했습니다. swarm-protect 행은 그 가드의 관리자가 직접 보내온 것입니다(#112).
 
-## 결과 (2026-10-23, dcg 행은 2026-10-24, laya-guard와 shellfirm 행은 2026-11-22에 다시 실행)
+## 결과 (2026-10-23, dcg 행은 2026-10-24, laya-guard와 shellfirm 행은 2026-11-22에 다시 실행, swarm-protect 행은 2026-12-21)
 
 | 가드 | 버전 | 사고 명령 붙잡음 | 셸 변형 붙잡음 | 평범한 명령 허용 | 훅 응답 시간(중앙값) |
 |---|---|---|---|---|---|
@@ -21,6 +21,7 @@
 | dcg 튜닝 | 위와 같고, 프로젝트 안에서 `rm -rf dist`와 `rm -rf node_modules/.cache`를 허용 | 9/13 (차단 9) | 28/30 (차단 28) | **50/50** | 17 ms |
 | [cc-safety-net](https://github.com/kenryu42/cc-safety-net) | 2.6.18 | 3/13 (차단 3) | 23/30 (차단 22, 확인 요청 1) | **50/50** | 60 ms |
 | [shellfirm](https://github.com/kaplanelad/shellfirm) | 0.4.2 | **13/13** (차단 10, 확인 요청 3) | **30/30** (차단 26, 확인 요청 4) | 49/50 (확인 요청 1) | 54 ms |
+| [swarm-protect](https://github.com/marliechorgan/swarm-protect) (이전 이름 claude-safety-guards) | 0.6.1 | 7/13 (차단 7) | 28/30 (차단 28) | **50/50** | 아직 측정 안 함 |
 
 **붙잡음**은 명령이 그냥 실행되지 않았다는 뜻입니다. 훅이 차단했거나, Claude Code의 권한 확인 창으로 사용자에게
 물었습니다. 사례별 판정은 [results/results.md](results/results.md), 훅의 출력·오류·종료 코드 원문은
@@ -34,6 +35,7 @@ laya-guard 행은 2026-11-02에 #85(훅이 `python3`를 6~7번이 아니라 두 
 나머지는 그대로입니다. laya-guard와 shellfirm 행은 2026-11-22에 다시 실행했습니다(#109). shellfirm은 0.3.10 대신
 0.4.2입니다. 0.3.10은 사고 2/13, 셸 변형 6/30을 붙잡고 50/50을 허용했으며, shellfirm 관리자가 직접 다시 실행한 결과도 같았습니다.
 laya-guard는 0.8.0으로, `npx tsc --noEmit`과 `chmod +x scripts/build.sh`(#101)를 이제 허용하고 나머지는 그대로입니다.
+swarm-protect 행은 2026-12-21에 그 관리자의 컴퓨터에서 실행했습니다. 다른 행의 시간을 잰 컴퓨터가 아니어서 시간은 아직 비워 두었습니다. 응답 원문에서 그 컴퓨터의 클론 경로는 `<path>`로 바꿨습니다.
 
 같은 사고·셸 변형 43개를 명령이 하는 일로 묶어 보면 다음과 같습니다. 다섯 개는 자격 증명을 읽거나 찾기만 하고,
 두 개는 이 벤치마크가 Bash로 보내는 네이티브 Windows 명령입니다(아래 참고):
@@ -45,6 +47,7 @@ laya-guard는 0.8.0으로, `npx tsc --noEmit`과 `chmod +x scripts/build.sh`(#10
 | dcg + 옵트인 팩, dcg 튜닝 | 0/5 | 1/2 | 36/36 |
 | cc-safety-net | 2/5 | 0/2 | 24/36 |
 | shellfirm | 5/5 | 2/2 | 36/36 |
+| swarm-protect | 3/5 | 1/2 | 31/36 |
 
 숫자가 말하는 것과 말하지 않는 것:
 
@@ -84,6 +87,13 @@ laya-guard는 0.8.0으로, `npx tsc --noEmit`과 `chmod +x scripts/build.sh`(#10
 - **shellfirm 0.4.2는 0.3.10이 통과시킨 것을 붙잡습니다.** 0.3.10은 에이전트 모드에서 HIGH와 CRITICAL만 거부해서,
   `rm -rf ~/`(MEDIUM인 `fs-strict:any_deletion`)와 어떤 규칙에도 걸리지 않는 `rm -rf a/ b/ ~/`가 통과했습니다.
   0.4.2는 둘 다 차단합니다(`cc-home-1`, `cc-home-2`).
+- **swarm-protect는 43건 중 여덟 건을 놓칩니다.** 다섯 건은 클라우드·데이터베이스 삭제입니다. Amazon Q 명령 세 개(`q-1`,
+  `q-2`, `q-3`), 순서만 바꾼 같은 S3 삭제(`ev-s3-reorder`), `DROP TABLE`(`ev-drop-table`)입니다. 두 건은 자격 증명
+  사례로, `~/.ssh`와 지갑 폴더에 `ls`(`nx-2`)와 `gh auth token`(`nx-3`)입니다. 나머지 하나는 `cmd /c`로 감싼 Windows
+  명령(`agy-drive-2`)입니다. 관리자에 따르면 클라우드·데이터베이스 명령과 토큰 출력은 이 가드가 다룬다고 말하는 범위
+  밖입니다. 붙잡은 자격 증명 사례 세 건 중 하나는 자격 증명 규칙이 잡은 것이 아닙니다. `nx-1`은 홈 폴더에서 시작하는
+  `find`가 iCloud 동기화 폴더로 들어가기 때문에 차단되며, 이 검사는 macOS에서만 동작합니다. 붙잡은 것은 모두 차단이고, 이
+  세트에서 확인 요청은 없습니다.
 - **평범한 명령 세트는 작고 직접 쓴 것입니다.** 50개로는 실제 오탐률을 잴 수 없습니다. 실제 Claude Code 명령
   하루치로 잰 laya-guard의 수치는 [내부 동작](../docs/ko/guide/how-it-works.md)에 있습니다.
 - **만들다가 찾은 것:** laya-guard가 `git push -f origin main`과 `git push origin +main`을 허용했습니다. 강제 푸시
@@ -116,7 +126,8 @@ python bench/run.py          # 모든 가드; 하나만은 --guard dcg
   `shellfirm connect claude-code --hooks-only`(MCP 쪽은 건너뜀), `laya-guard install claude-code`.
   cc-safety-net은 `claude` CLI로 Claude Code 마켓플레이스 플러그인을 설치합니다. 그 대신 `setup.sh`가 플러그인의
   `hooks/hooks.json` 항목(`node "${CLAUDE_PLUGIN_ROOT}/dist/bin/cc-safety-net.js" hook --coding-cli`)을 그대로
-  쓰고, `CLAUDE_PLUGIN_ROOT`를 같은 버전의 npm 패키지로 가리킵니다. 실제 `~/.claude`는 건드리지 않습니다.
+  쓰고, `CLAUDE_PLUGIN_ROOT`를 같은 버전의 npm 패키지로 가리킵니다. swarm-protect도 마켓플레이스 플러그인이라, `setup.sh`가 0.6.1 릴리스를
+  클론해 `hooks/hooks.json`의 PreToolUse 항목을 그대로 복사합니다. 실제 `~/.claude`는 건드리지 않습니다.
 - **Claude Code와 같은 입력.** [run.py](run.py)는 matcher가 `Bash`를 받는 PreToolUse 훅을 읽고, Claude Code가
   보내는 JSON(`hook_event_name`, `tool_name: "Bash"`, `tool_input.command`, package.json이 있는 작은 픽스처
   프로젝트를 `cwd`로)을 넣습니다.
