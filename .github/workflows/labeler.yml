@@ -1,10 +1,11 @@
 name: labeler
 
-# pull_request_target runs the base branch's workflow with a write token so
-# fork PRs can be labeled. The labeler only reads changed paths and never
-# checks out or runs PR code; keep it that way.
+# Run by hand with a PR number: Actions > labeler > Run workflow. Labeling a
+# fork PR needs a write token, which only `pull_request_target` gives on its
+# own, and GitHub blocks that in public repositories by default since
+# 2026-12-02. The labeler only reads changed paths and never checks out or runs
+# PR code; keep it that way.
 on:
-  pull_request_target:
   workflow_dispatch:
     inputs:
       pr-number:
