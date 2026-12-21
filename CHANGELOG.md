@@ -5,9 +5,16 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-21
+
+An `rm -rf` or `find -delete` of the root or the home folder run from `python -c` or `node -e` code, and more
+spellings of a root or home `find -delete`, are blocked by the rules, online and offline, instead of being left to the
+model.
+
 ### Fixed
 
-- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
+- **Wrapped destructive filesystem commands (#50)**: the `destructive-fs` policy now catches root and home-directory
+  deletions inside `python -c` and `node -e` calls, and `find` deletions using `-type f` or `-type d`.
 - **More root and home deletes from code and `find` (#114)**: the command that `python -c` or `node -e` code runs is
   read out of the code and judged like any other: argv lists (`subprocess.run(['rm','-rf','/'])`, `spawnSync`), f-strings,
   `find` or `cd ~ && rm -rf *` given to `os.system`, and `sh -c` given as argv. `find` with `-print` before `-delete`,
@@ -854,7 +861,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/scs0209/laya-guard/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/scs0209/laya-guard/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/scs0209/laya-guard/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scs0209/laya-guard/compare/v0.8.0...v0.8.1
