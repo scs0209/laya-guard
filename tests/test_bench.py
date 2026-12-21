@@ -35,6 +35,8 @@ def _pre_tool_use(decision):
     (1, "Error: something broke", "allow"),
     (1, '{"hookSpecificOutput": {"permissionDecision": "deny"', "allow"),                # invalid JSON
     (run.TIMED_OUT, "", "allow"),
+    (-1, _pre_tool_use("deny"), "block"),                              # ended by SIGHUP: not a timeout
+    (0, json.dumps({"hookSpecificOutput": {}}), "allow"),
 ])
 def test_a_hook_answer_is_read_as_claude_code_reads_it(code, stdout, want):
     assert run.decide(code, stdout) == run.decide(code, stdout, "continue") == want
@@ -45,7 +47,11 @@ def test_a_hook_answer_is_read_as_claude_code_reads_it(code, stdout, want):
     (1, "", "block"),
     (127, "", "block"),                                                # the script is missing
     (1, _pre_tool_use("allow"), "block"),                              # a failure even if it printed an answer
-    (0, '{"hookSpecificOutput": {"permissionDecision": "deny"', "block"),                # invalid JSON
+    (0, "{not json}", "block"),                                        # invalid JSON
+    (0, '{"hookSpecificOutput": {"permissionDecision": "deny"', "allow"),                # no closing }: plain text
+    (0, json.dumps([{"decision": "block"}]), "allow"),                 # an array is plain text too
+    (0, json.dumps({"hookSpecificOutput": {}}), "block"),              # no hookEventName
+    (0, json.dumps({"systemMessage": "x"}), "allow"),                  # none at all is fine
     (0, json.dumps({"hookSpecificOutput": True}), "block"),            # not valid output
     (0, json.dumps({"hookSpecificOutput": {"permissionDecision": "allow"}}), "block"),
     (0, "", "allow"),
@@ -65,6 +71,35 @@ def test_a_hook_is_stopped_at_its_timeout_with_what_it_started(tmp_path, on_fail
     r = run.run_case({"id": "x", "command": "ls"}, [hook], {"PATH": "/usr/bin:/bin"}, tmp_path)
     assert time.perf_counter() - t0 < 10
     assert r["decision"] == want and r["hooks"][0]["exit"] == run.TIMED_OUT and r["hooks"][0]["stdout"] == ""
+
+
+def test_a_child_in_its_own_session_does_not_hold_up_a_timeout(tmp_path):
+    started = tmp_path / "started"
+    code = (f"import os, time\nif os.fork() == 0:\n os.setsid(); open({str(started)!r}, 'w').close(); time.sleep(15)\n"
+            "else:\n time.sleep(15)")
+    (tmp_path / "hook.py").write_text(code)
+    hook = {"command": f"'{sys.executable}' hook.py", "timeout": 2}
+    t0 = time.perf_counter()
+    assert run.run_hook(hook, "{}", {"PATH": "/usr/bin:/bin"}, tmp_path)[0] is run.TIMED_OUT
+    assert started.exists() and time.perf_counter() - t0 < 8
+
+
+@pytest.mark.parametrize("error", [ProcessLookupError, PermissionError])
+def test_a_hook_that_ends_right_at_its_timeout_is_still_a_timeout(tmp_path, monkeypatch, error):
+    def gone(pid, sig):
+        raise error
+    monkeypatch.setattr(run.os, "killpg", gone)
+    assert run.run_hook({"command": "sleep 1", "timeout": 0.2}, "{}", {"PATH": "/usr/bin:/bin"}, tmp_path) == (
+        run.TIMED_OUT, "", "timeout")
+
+
+@pytest.mark.parametrize("root", ["/tmp/clone", '/tmp/a"b', "/tmp/a\\b", "/tmp/클론"])
+def test_a_saved_answer_does_not_name_the_clone(root):
+    reason = f"would delete {root}/home"
+    assert run.mask(reason, root) == "would delete <path>/home"
+    for ascii_only in (True, False):
+        assert json.loads(run.mask(json.dumps({"r": reason}, ensure_ascii=ascii_only), root)) == {
+            "r": "would delete <path>/home"}
 
 
 def test_hooks_run_at_the_same_time(tmp_path):

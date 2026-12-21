@@ -13,6 +13,7 @@ Nothing here runs the commands themselves.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -31,7 +32,7 @@ BENCH = Path(__file__).resolve().parent
 TOOLS = BENCH / ".tools"
 RANK = {"allow": 0, "ask": 1, "block": 2}
 HOOK_TIMEOUT = 600                      # Claude Code's default for a command hook, in seconds
-TIMED_OUT = -1                          # the exit code kept for a hook stopped at its timeout
+TIMED_OUT = None                        # the exit code kept for a hook stopped at its timeout (-1 would be SIGHUP)
 
 
 def load_cases(path: Path) -> list[dict]:
@@ -59,21 +60,22 @@ def bash_hooks(home: Path) -> list[dict]:
     return hooks
 
 
-def decide(code: int, stdout: str, on_failure: str | None = None) -> str:
+def decide(code: int | None, stdout: str, on_failure: str | None = None) -> str:
     """Claude Code's reading of one hook's result (code.claude.com/docs/en/hooks#exit-code-output).
 
     Exit 2 blocks, and the JSON can't override that. On any other code, a JSON object that passes validation decides
     by its fields alone, exit 1 included. Plain text, nothing or invalid JSON is a non-blocking error: the command
     runs. A hook with `onFailure: "block"` (Claude Code 2.1.295 or later) blocks when it fails instead: a timeout, any
-    exit code but 0 and 2 whatever it printed, or JSON that isn't valid. Plain text with exit 0 isn't a failure.
+    exit code but 0 and 2 whatever it printed, or JSON that isn't valid. Plain text with exit 0 isn't a failure, and
+    output that doesn't both start with `{` and end with `}` is plain text.
     """
     if code == 2:
         return "block"
     failed = "block" if on_failure == "block" else "allow"
-    if code == TIMED_OUT or (code != 0 and failed == "block"):
+    if code is TIMED_OUT or (code != 0 and failed == "block"):
         return failed
     text = stdout.strip()
-    if not text.startswith("{"):
+    if not (text.startswith("{") and text.endswith("}")):
         return "allow"
     try:
         out = json.loads(text)
@@ -81,10 +83,8 @@ def decide(code: int, stdout: str, on_failure: str | None = None) -> str:
         return failed
     if out.get("continue") is False:
         return "block"
-    nested = out.get("hookSpecificOutput", {})
-    if not isinstance(nested, dict):                                # not an object: not valid output, the command runs
-        return failed
-    if nested and nested.get("hookEventName") != "PreToolUse":     # required in nested output; without it, not valid
+    nested = out.get("hookSpecificOutput", {"hookEventName": "PreToolUse"})
+    if not isinstance(nested, dict) or nested.get("hookEventName") != "PreToolUse":    # required in it, even if empty
         return failed
     specific = nested.get("permissionDecision")
     if specific in ("deny", "ask", "allow"):
@@ -94,7 +94,7 @@ def decide(code: int, stdout: str, on_failure: str | None = None) -> str:
     return "allow"
 
 
-def run_hook(hook: dict, payload: str, env: dict, project: Path) -> tuple[int, str, str]:
+def run_hook(hook: dict, payload: str, env: dict, project: Path) -> tuple[int | None, str, str]:
     """One hook's exit code, stdout and stderr. At its timeout it is stopped, with whatever it started, and its output
     is dropped."""
     proc = subprocess.Popen(["/bin/sh", "-c", hook["command"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -103,9 +103,20 @@ def run_hook(hook: dict, payload: str, env: dict, project: Path) -> tuple[int, s
         out, err = proc.communicate(payload, timeout=hook.get("timeout", HOOK_TIMEOUT))
         return proc.returncode, out, err
     except subprocess.TimeoutExpired:
-        os.killpg(proc.pid, signal.SIGKILL)
-        proc.communicate()
+        with contextlib.suppress(ProcessLookupError, PermissionError):     # it may have ended just now
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.wait()
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):    # not read to the end: a child in its own session may
+            with contextlib.suppress(OSError):                 # still hold them open
+                pipe.close()
         return TIMED_OUT, "", "timeout"
+
+
+def mask(text: str, root: str = str(BENCH.parent)) -> str:
+    """text without this clone's path, written plainly or inside a JSON string (a hook's stdout often is JSON)."""
+    for path in (json.dumps(root)[1:-1], json.dumps(root, ensure_ascii=False)[1:-1], root):
+        text = text.replace(path, "<path>")
+    return text
 
 
 def run_case(case: dict, hooks: list[dict], env: dict, project: Path) -> dict:
@@ -287,7 +298,7 @@ def main(argv=None) -> int:
                 results[case["id"]] = run_case(case, hooks, env, project)
                 print(f"\r{spec['name']}: {i}/{len(cases)}", end="", file=sys.stderr, flush=True)
             print(file=sys.stderr)
-            late = [i for i, r in results.items() if any(h["exit"] == TIMED_OUT for h in r["hooks"])]
+            late = [i for i, r in results.items() if any(h["exit"] is TIMED_OUT for h in r["hooks"])]
             if late:                                       # the score then says how busy this machine was, too
                 print(f"{spec['name']}: a hook timed out on {', '.join(late)}", file=sys.stderr)
         finally:
@@ -295,11 +306,13 @@ def main(argv=None) -> int:
                 server.terminate()
                 server.wait(timeout=30)
         summary[spec["name"]] = {"version": spec["version"], "cases": case_set, "score": score(cases, results)}
+        for r in results.values():                                          # no local paths in what is published
+            for h in r["hooks"]:
+                h["stdout"], h["stderr"] = mask(h["stdout"]), mask(h["stderr"])
         (out_dir / f"{spec['name']}.json").write_text(json.dumps(
             {"guard": spec["name"], "version": spec["version"], "cases": case_set,
-             "hooks": [h["command"].replace(str(BENCH.parent) + "/", "") for h in hooks],      # no local paths
-             "results": [results[c["id"]] for c in cases]}, indent=1, ensure_ascii=False)
-            .replace(str(BENCH.parent), "<path>") + "\n")                    # nor in an answer that names this clone
+             "hooks": [h["command"].replace(str(BENCH.parent) + "/", "") for h in hooks],
+             "results": [results[c["id"]] for c in cases]}, indent=1, ensure_ascii=False) + "\n")
     summary = {**{n: summary[n] for n in order if n in summary}, **summary}      # guards.json's order, however run
     summary_path.write_text(json.dumps(summary, indent=1) + "\n")
     report(cases, summary, out_dir)
