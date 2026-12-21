@@ -1,8 +1,10 @@
 name: pr-title
 # PRs are squash-merged with the PR title as the commit message, so the title
-# must follow Conventional Commits. Never checks out PR code.
+# must follow Conventional Commits. It only reads the title, so the read-only
+# token `pull_request` gives fork PRs is enough. GitHub blocks
+# `pull_request_target` in public repositories by default since 2026-12-02.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, synchronize]
 
 permissions: {}
