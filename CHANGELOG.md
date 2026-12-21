@@ -7,8 +7,9 @@ All notable changes to this project are documented here. Versions follow
 
 ## [0.8.4] - 2026-12-21
 
-Deleting the root or the home folder from `python -c` or `node -e` code, or with more spellings of `find`, is blocked
-by the rules, online and offline, instead of being left to the model.
+An `rm -rf` or `find -delete` of the root or the home folder run from `python -c` or `node -e` code, and more
+spellings of a root or home `find -delete`, are blocked by the rules, online and offline, instead of being left to the
+model.
 
 ### Fixed
 
@@ -860,7 +861,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.3...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.4...HEAD
+[0.8.4]: https://github.com/scs0209/laya-guard/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/scs0209/laya-guard/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/scs0209/laya-guard/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/scs0209/laya-guard/compare/v0.8.0...v0.8.1
