@@ -16,6 +16,8 @@ coordinates. A query is looked up by name in the target app (and Finder); an ele
 that `see` result in the agent's transcript, then looked up the same way. `agent` (Peekaboo's own model running steps
 the hook never sees) and `analyze` (a screenshot sent to an AI provider) are asked about.
 
+The Claude desktop app's own tools (`app_click`, `app_batch`, `computer_batch`, ...) are judged in appuse.py.
+
 The Laya model as a second opinion (LAYA_GUARD_DESKTOP_MODEL=1, server only, off by default): text the rules let an
 agent type, shortcuts with cmd, ctrl or option, and clicks on a labeled element are also shown to the model, which can
 raise them to a review but never to a block, so a wrong guess costs one permission prompt. Plain keys stay with the
@@ -35,8 +37,8 @@ import sys
 from pathlib import Path
 
 from . import browser
-from .fileaccess import config_dir, judge_accesses
-from .guard import Verdict, is_mock
+from .fileaccess import config_dir, judge_accesses, judge_shell
+from .guard import Verdict, is_mock, judge_offline
 
 SOURCE = Path(__file__).with_name("ax") / "axlookup.swift"
 LOOKUP_TIMEOUT = 2.0
@@ -44,10 +46,13 @@ _RISK = {"allow": 0.05, "review": 0.55, "block": 0.92}
 
 CLICKS = {"left_click", "right_click", "double_click", "triple_click", "middle_click", "click", "left_click_drag",
           "drag", "left_mouse_down", "left_mouse_up"}
-READS = {"screenshot", "mouse_move", "move", "cursor_position", "scroll", "wait", "zoom", "hold_key"}
-KEYS = {"key", "press_key", "keypress", "key_press", "hotkey"}
+READS = {"screenshot", "mouse_move", "move", "cursor_position", "scroll", "wait", "zoom"}
+KEYS = {"key", "press_key", "keypress", "key_press", "hotkey", "hold_key"}
 TYPES = {"type", "type_text"}
 ACTIONS = CLICKS | READS | KEYS | TYPES
+# Apps where typed text is a command line
+TERMINALS = {"com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "com.mitchellh.ghostty",
+             "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "co.zeit.hyper", "terminal", "iterm"}
 # Keys that open what is selected: Return/Enter, cmd+O, cmd+Down (Finder), space (Quick Look shows the content).
 _OPENS = re.compile(r"^(?:return|enter|kp_enter|space|(?:cmd|command|super|meta)\+(?:o|down))$", re.IGNORECASE)
 _PATHLIKE = re.compile(r"(?:^|\s)(~?/[^\s]+)")
@@ -152,7 +157,7 @@ def _at(point, look) -> dict | None:
 
 def _click(action: str, a: dict, cwd: str | None, look, model=None) -> Verdict:
     point = _point(a, "start_coordinate") if action in ("left_click_drag", "drag") and a.get("start_coordinate") \
-        else _point(a)
+        else None if action == "left_click_drag" else _point(a)     # a drag with no start begins at the pointer
     info = _at(point, look)
     if info is None:
         return _v("review", "can't see what is under the pointer (laya-guard desktop setup)")
@@ -260,15 +265,35 @@ def _key(a: dict, cwd: str | None, look, model=None) -> Verdict:
     return _files(info, cwd, "opening") or shortcut(_v("allow", "a key press on nothing protected"))
 
 
-def _type(a: dict, cwd: str | None, model=None) -> Verdict:
+def _command(text: str, cwd: str | None, app: str) -> Verdict | None:
+    """Typed text that runs, or reads, as a command. In a terminal it is held to the shell rules, and what they can't
+    settle is asked about. Anywhere else (an editor may have a terminal pane) only a dangerous command is, and never
+    blocked: it may be prose about one."""
+    if app in TERMINALS:
+        v = judge_offline(text, unknown="review", cwd=cwd)
+        if v.action == "block":
+            return _v("block", f"typing a command in a terminal: {v.reason}", v.policy_id)
+        rule = judge_shell(text, cwd)
+        if rule is not None and rule.action != "allow":
+            return rule
+        return _v("review", "typing a command in a terminal") if v.action != "allow" else None
+    v = judge_offline(text, unknown="allow")
+    return _v("review", f"typing what reads as a dangerous command ({v.reason})", v.policy_id) if v.action == "block" else None
+
+
+def _type(a: dict, cwd: str | None, model=None, label: str = "", app: str = "") -> Verdict:
+    """label: the field's name, when it is known; app: the bundle ID of the app typed into, when the call names it."""
     text = " ".join(browser._strs(a.get("text"), a.get("value")))
-    hit = browser._sensitive_text(text, "")
+    hit = browser._sensitive_text(text, label)
     if hit is not None:
         return dataclasses.replace(hit, policy_id="desktop") if hit.policy_id == "browser" else hit
     paths = [m.group(1) for m in _PATHLIKE.finditer(text)][:50]
     rule = judge_accesses([("read", p) for p in paths], cwd) if paths else None
     if rule is not None:
         return _v(rule.action, f"typing the path of a protected file ({rule.reason})", "protected-path")
+    command = _command(text, cwd, app) if text.strip() else None
+    if command is not None:
+        return command
     allowed = _v("allow", "typing ordinary text")
     return _confirm(allowed, f"desktop: type this text: {text}", "this typed text", model) if text.strip() else allowed
 
@@ -276,12 +301,16 @@ def _type(a: dict, cwd: str | None, model=None) -> Verdict:
 def judge_desktop_call(tool_name: str | None, tool_input, cwd: str | None = None, look=None,
                        transcript: str | None = None, model=None) -> Verdict | None:
     """The verdict for a desktop computer-use call, or None when the call isn't one (the caller judges it as usual).
-    transcript: the agent's transcript file, where Peekaboo's element IDs are turned into labels.
+    transcript: the agent's transcript file, where element IDs and indexes are turned into labels.
     model: second_opinion()'s callable, which may raise typed text and shortcuts the rules allow to a review."""
     look = look or lookup
     tool = peekaboo_tool(tool_name)
     if tool is not None and isinstance(tool_input, dict):
         return _peekaboo(tool, tool_input, cwd, look, transcript, model)
+    from . import appuse                                         # it builds on this module
+    v = appuse.judge_app_call(tool_name, tool_input, cwd, look, transcript, model)
+    if v is not None:
+        return v
     parsed = parse(tool_name, tool_input)
     if parsed is None:
         return None

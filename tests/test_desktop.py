@@ -123,6 +123,15 @@ def test_typing(env):
     assert _a({"action": "type", "text": TOKEN}) == ("block", "secrets-leak")
     assert _a({"action": "type", "text": "4111 1111 1111 1111"}) == ("review", "desktop")
     assert _a({"action": "type", "text": "~/.ssh/"}) == ("review", "protected-path")       # Go to Folder
+    assert _a({"action": "type", "text": "rm -rf ~/"}) == ("review", "destructive-fs")     # the app isn't known: asked
+
+
+def test_holding_a_key_is_pressing_it_and_a_drag_starts_at_the_pointer(env):
+    home, _ = env
+    look = screen(paths=[f"{home}/.ssh/config"])
+    assert _a({"action": "hold_key", "text": "Return"}, look)[1] == "protected-path"
+    assert _a({"action": "left_click_drag", "coordinate": [9, 9]}, look)[1] == "protected-path"
+    assert look.asked[-1] == ("pointer",)
 
 
 def opinion(answer="review", risk=0.97):
@@ -138,9 +147,9 @@ def opinion(answer="review", risk=0.97):
 
 def test_the_model_may_raise_typed_text_and_shortcuts_to_a_review(env):
     model = opinion()
-    v = judge_desktop_call(CU, {"action": "type", "text": "rm -rf ~/Documents"}, "/tmp", screen(), model=model)
+    v = judge_desktop_call(CU, {"action": "type", "text": "wipe my Documents"}, "/tmp", screen(), model=model)
     assert (v.action, v.policy_id, v.verdict_source) == ("review", "desktop-model", "model")
-    assert "rm -rf" not in v.reason and model.seen == ["desktop: type this text: rm -rf ~/Documents"]
+    assert "wipe" not in v.reason and model.seen == ["desktop: type this text: wipe my Documents"]
     v = judge_desktop_call(CU, {"action": "key", "text": "cmd+delete"}, "/tmp", screen(), model=model)
     assert (v.action, v.policy_id) == ("review", "desktop-model") and model.seen[-1] == "desktop: press cmd+delete"
     blocker = opinion("block", 1.0)                                          # never more than a review
@@ -216,7 +225,7 @@ def test_the_model_is_only_used_when_switched_on_and_installed(env, monkeypatch)
     monkeypatch.setattr(guard, "_model_or_fallback", lambda text, hit: ("review", 0.6, False))
     assert desktop.second_opinion()("x") == ("allow", 0.0)                   # the heuristics don't stand in here
     monkeypatch.setattr(desktop, "second_opinion", lambda: opinion())
-    v = server.guard(server.GuardReq(tool_call="x", tool_name=PB + "type", tool_input={"text": "rm -rf ~"}))
+    v = server.guard(server.GuardReq(tool_call="x", tool_name=PB + "type", tool_input={"text": "wipe my Documents"}))
     assert (v.action, v.policy_id) == ("review", "desktop-model")
     v = server.guard(server.GuardReq(tool_call="x", tool_name=PB + "press", tool_input={"keys": ["cmd+delete"]}))
     assert (v.action, v.policy_id) == ("review", "desktop-model")

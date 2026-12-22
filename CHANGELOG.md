@@ -18,6 +18,14 @@ All notable changes to this project are documented here. Versions follow
 
 ### Fixed
 
+- **The Claude desktop app's computer use is judged by its own rules** (`--desktop computer-use`): `app_click`,
+  `app_type`, `app_menu`, `app_batch`, `computer_batch` and the clipboard tools were not recognized and went to the model
+  as plain text, which let clicks by element index and clicks inside a batch through unseen, and asked about every
+  screenshot when the server was down. A click is now judged by the title the last screenshot listed, every step of a
+  batch is judged, and what can't be told is asked about. Run `laya-guard desktop setup` again: the new helper looks up
+  the file or button at a place of a background window, and without it clicks on files in Finder are asked about.
+- **Typing a dangerous command into an app is asked about**, and blocked in a terminal app when the call names it.
+  `hold_key` is judged like a key press, and a drag that names no start by what is under the pointer.
 - **The benchmark runner reads failed hooks and times several hooks as Claude Code does**: a hook with
   `onFailure: "block"` that crashes, times out or prints invalid JSON counts as a block, not as letting the command run,
   and a guard's hooks run at the same time instead of one after another. Saved answers no longer hold the local path of

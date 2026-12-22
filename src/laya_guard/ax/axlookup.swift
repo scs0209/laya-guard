@@ -3,7 +3,10 @@
 //   laya-guard-ax at X Y      the element at (X, Y) in screen points (top-left of the main display is 0,0)
 //   laya-guard-ax pointer     the element under the mouse pointer (a click that names no coordinate lands there)
 //   laya-guard-ax find Q [PID]  the elements named like Q in those apps' windows (default: the frontmost app and Finder)
-//   laya-guard-ax selection   what is selected in the frontmost app (Finder's selected files, for Return or cmd+O)
+//   laya-guard-ax window X Y ID W BUNDLE  the element at (X, Y) of that app's window, in a capture of it W pixels wide
+//                             (0: not known), also when another app's window covers it
+//   laya-guard-ax selection [BUNDLE]  what is selected in that app, or the frontmost one (Finder's selected files, for
+//                             Return or cmd+O)
 //   laya-guard-ax trusted     whether this process may read the screen (exit 0 yes, 1 no)
 //
 // It prints one JSON object: {"trusted", "app", "bundle", "role", "labels": [...], "paths": [...]}. paths are the
@@ -63,8 +66,40 @@ func describe(_ start: AXUIElement) -> [String: Any] {
             "role": str(start, "AXRole") ?? "", "labels": labels, "paths": paths]
 }
 
-func selection() -> [String: Any] {
-    guard let front = NSWorkspace.shared.frontmostApplication else { return ["trusted": true, "paths": [], "labels": []] }
+func running(_ bundle: String) -> NSRunningApplication? {
+    // bundle IDs are compared without case: the caller lowercases them
+    NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier?.lowercased() == bundle.lowercased() }
+}
+
+// The element at a point of one window. The hit test only sees the app's own front window at that place, so what it finds
+// must sit in a window with this one's frame; anything else (a sheet, another window of the app on top) is "not found".
+func inWindow(_ x: Double, _ y: Double, id: CGWindowID, width: Double, bundle: String) -> [String: Any] {
+    let none: [String: Any] = ["trusted": true, "found": false, "paths": [], "labels": []]
+    guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+          let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+          NSRunningApplication(processIdentifier: pid)?.bundleIdentifier?.lowercased() == bundle.lowercased(),
+          let b = info[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b),
+          width > 0 || max(r.width, r.height) <= 1200 else { return none }   // a big window's capture may be scaled down
+    let scale = width > 0 ? r.width / width : 1
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.5)
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(app, Float(r.minX + x * scale), Float(r.minY + y * scale), &hit) == .success,
+          let e = hit, let w = str(e, "AXRole") == "AXWindow" ? e : elements(e, "AXWindow").first,
+          let p = attr(w, "AXPosition"), let s = attr(w, "AXSize"),
+          CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return none }
+    var at = CGPoint.zero, size = CGSize.zero
+    AXValueGetValue(p as! AXValue, .cgPoint, &at)
+    AXValueGetValue(s as! AXValue, .cgSize, &size)
+    guard abs(at.x - r.minX) < 3, abs(at.y - r.minY) < 3, abs(size.width - r.width) < 3, abs(size.height - r.height) < 3
+    else { return none }
+    var d = describe(e)
+    d["found"] = true
+    return d
+}
+
+func selection(of bundle: String?) -> [String: Any] {
+    guard let front = bundle == nil ? NSWorkspace.shared.frontmostApplication : running(bundle!) else { return ["trusted": true, "paths": [], "labels": []] }
     let appEl = AXUIElementCreateApplication(front.processIdentifier)
     var paths: [String] = [], labels: [String] = [], truncated = false
     var cur = elements(appEl, "AXFocusedUIElement").first
@@ -152,7 +187,11 @@ if let (x, y) = point {
     d["found"] = true
     emit(d)
 }
-if args.count >= 2 && args[1] == "selection" { emit(selection()) }
+if args.count == 7 && args[1] == "window", let x = Double(args[2]), let y = Double(args[3]), let id = CGWindowID(args[4]),
+   let width = Double(args[5]) {
+    emit(inWindow(x, y, id: id, width: width, bundle: args[6]))
+}
+if args.count >= 2 && args[1] == "selection" { emit(selection(of: args.count >= 3 ? args[2] : nil)) }
 if args.count >= 3 && args[1] == "find" {
     // find QUERY [PID ...]: the named apps, or the frontmost app and Finder
     var pids = args.dropFirst(3).compactMap { pid_t($0) }
@@ -164,5 +203,5 @@ if args.count >= 3 && args[1] == "find" {
     }
     emit(find(args[2], pids: pids))
 }
-FileHandle.standardError.write("usage: laya-guard-ax at X Y | pointer | selection | find QUERY [PID...] | trusted\n".data(using: .utf8)!)
+FileHandle.standardError.write("usage: laya-guard-ax at X Y | pointer | selection [BUNDLE] | find QUERY [PID...] | window X Y ID WIDTH BUNDLE | trusted\n".data(using: .utf8)!)
 exit(2)
