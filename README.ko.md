@@ -138,10 +138,11 @@ laya-guard footprint --suggest           # 프로젝트별로 무엇을 건드�
 에이전트가 직접 붙인 설명이 있을 때만 알 수 있습니다.
 
 데스크톱 computer use도 같은 방식입니다(macOS). `laya-guard install claude-code --desktop SERVER`는 지정한 computer-use
-MCP 서버를 지킵니다. 이때 클릭은 화면 좌표만 담고 있어서, 실행 직전에 그 좌표에 무엇이 있는지 macOS에 물어봅니다(손쉬운
+MCP 서버를 지킵니다(Claude 데스크톱 앱의 기본 서버는 `computer-use`). 이때 클릭은 화면 좌표만 담고 있어서, 실행 직전에 그 좌표에 무엇이 있는지 macOS에 물어봅니다(손쉬운
 사용, 읽기만 함). 보호 경로 아래 파일을 클릭하거나, 선택된 그 파일에 Return이나 cmd+O를 누르거나, 그 경로를 입력하면
 `protect.yaml`을 따릅니다. 결제·삭제·전송 같은 이름의 버튼 클릭은 확인하고, 입력한 시크릿은 차단하며, 화면을 읽을 수
-없으면 클릭을 확인합니다. 처음 한 번 `laya-guard desktop setup`으로 조회 도우미를 빌드하고, 손쉬운 사용 권한은 서버를
+없으면 클릭을 확인합니다. Claude 앱의 백그라운드 도구(`app_click`, `app_batch` 등)는 화면 좌표 대신 직전 스크린샷의
+요소를 가리키므로, 그 스크린샷 목록에 적힌 이름과 도우미가 그 위치에서 본 것으로 판정하고, 둘 다 알 수 없으면 확인합니다. 처음 한 번 `laya-guard desktop setup`으로 조회 도우미를 빌드하고, 손쉬운 사용 권한은 서버를
 실행하는 앱(`laya-guard service install`)에 주세요. 터미널이나 에이전트 앱에 주면 안 됩니다. 이 권한을 가진 쪽은 화면을
 조작할 수도 있기 때문입니다. 브라우저나 데스크톱 호출을 차단할 때는 아무에게도 묻지 않으므로, 이유를 담은 macOS 알림을
 띄웁니다(`LAYA_GUARD_NOTIFY=dialog`이면 화면 가운데에 띄우고, `0`이면 끔).

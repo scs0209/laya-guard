@@ -67,6 +67,17 @@ echo '{"url": "https://unknown.example"}' | \
 `~/.config/laya-guard/bin/laya-guard-ax`); `laya-guard desktop check [X Y | pointer | selection]` prints what it sees
 there. It only reads the screen. It needs the Accessibility permission, given to the app that runs the server.
 
+The Claude desktop app's computer use (`laya-guard install claude-code --desktop computer-use`):
+
+| Call | Judged by |
+|---|---|
+| `app_click`, `app_drag` | the element's title in the last `app_screenshot` or `app_ax_find` result, read from the transcript; and what the helper sees at that place of the window: a Finder row's file, a button without a title, an element that wasn't listed. Without the helper those are asked about, and so is a click that only says "focused", or a click at a point after another action without a new screenshot. A drag is also judged by where it ends |
+| `app_type`, `write_clipboard` | the text: secrets are blocked, protected paths and dangerous commands asked about, and so is typing into a password field (the helper says when the focus is in one). In a terminal app it is held to the shell rules |
+| `app_key`, `app_menu` | what the key or item opens in Finder; an item named like deleting, sending or paying; a recent file; Return or a paste in a terminal |
+| `app_batch`, `computer_batch` | every step, and the strictest one decides. The screen is only known as it was before the batch, so a click at a point after a step that may have changed it is asked about, and so is typing after a Tab that doesn't name its field |
+| `read_clipboard` | always asked about |
+| screenshots, lists, scrolling, opening an app, access requests | allowed |
+
 ## Configuration
 
 | Knob | Where | Default |

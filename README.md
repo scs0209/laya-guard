@@ -141,10 +141,13 @@ and an installer download are asked about. List your sites in `~/.config/laya-gu
 element id or coordinates, so what is clicked is only known from the agent's own description of it, when it gives one.
 
 Desktop computer use works the same way (macOS): `laya-guard install claude-code --desktop SERVER` guards the
-computer-use MCP server you name. A click there names only screen coordinates, so right before it runs laya-guard asks
+computer-use MCP server you name (`computer-use` for the Claude desktop app's own). A click there names
+only screen coordinates, so right before it runs laya-guard asks
 macOS what is under them (Accessibility, read only): a click on a file under a protected path, Return or cmd+O on one
 that is selected, or typing its path follows `protect.yaml`; a click on a button named like paying, deleting or sending
-is asked about; typed secrets are blocked; and when the screen can't be read, the click is asked about. Run
+is asked about; typed secrets are blocked; and when the screen can't be read, the click is asked about. The Claude
+app's background tools (`app_click`, `app_batch`, ...) name an element of their last screenshot instead: such a click is
+judged by the title that screenshot listed and by what the helper sees there, and asked about when neither says. Run
 `laya-guard desktop setup` once to build the lookup helper, and give the Accessibility permission to the app that runs
 the server (`laya-guard service install`), not to your terminal or the agent's app: whatever holds it can also drive
 the screen. A blocked browser or desktop call asks nobody, so it shows a macOS notification with the reason

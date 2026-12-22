@@ -67,6 +67,17 @@ echo '{"url": "https://unknown.example"}' | \
 `~/.config/laya-guard/bin/laya-guard-ax`). `laya-guard desktop check [X Y | pointer | selection]`은 그 위치에서 보이는 것을
 출력합니다. 화면을 읽기만 합니다. 손쉬운 사용 권한이 필요하며, 서버를 실행하는 앱에 주세요.
 
+Claude 데스크톱 앱의 computer use(`laya-guard install claude-code --desktop computer-use`)는 이렇게 판정합니다.
+
+| 호출 | 판정 기준 |
+|---|---|
+| `app_click`, `app_drag` | 대화 기록에 남은 직전 `app_screenshot`이나 `app_ax_find` 결과의 요소 이름. 도우미가 있으면 창의 그 위치에 있는 것도 봄(Finder 항목의 파일, 이름 없는 버튼, 목록에 없는 요소). 도우미가 없으면 이런 클릭은 확인하고, "focused"만 지정한 클릭과, 다른 동작 뒤에 새 스크린샷 없이 하는 좌표 클릭도 확인. 드래그는 끝나는 위치도 봄 |
+| `app_type`, `write_clipboard` | 입력한 글. 시크릿은 차단, 보호 경로와 위험한 명령, 비밀번호 칸 입력은 확인(포커스가 비밀번호 칸인지는 도우미가 알려줌). 터미널 앱에서는 셸 규칙을 적용 |
+| `app_key`, `app_menu` | Finder에서 그 키나 항목이 여는 파일, 삭제·전송·결제 같은 이름의 항목, 최근 항목 열기, 터미널의 Return과 붙여넣기 |
+| `app_batch`, `computer_batch` | 모든 단계를 보고 가장 엄격한 판정을 따름. 화면은 실행 전 상태만 알 수 있어서, 화면을 바꿨을 수 있는 단계 뒤의 좌표 클릭과, Tab을 누른 뒤 칸을 지정하지 않은 입력은 확인 |
+| `read_clipboard` | 항상 확인 |
+| 스크린샷, 목록, 스크롤, 앱 열기, 권한 요청 | 허용 |
+
 ## 설정
 
 | 항목 | 위치 | 기본값 |
