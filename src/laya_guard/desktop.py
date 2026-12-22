@@ -157,7 +157,7 @@ def _at(point, look) -> dict | None:
 
 def _click(action: str, a: dict, cwd: str | None, look, model=None) -> Verdict:
     point = _point(a, "start_coordinate") if action in ("left_click_drag", "drag") and a.get("start_coordinate") \
-        else None if action == "left_click_drag" else _point(a)     # a drag with no start begins at the pointer
+        else None if "drag" in action else _point(a)                # a drag with no start begins at the pointer
     info = _at(point, look)
     if info is None:
         return _v("review", "can't see what is under the pointer (laya-guard desktop setup)")
@@ -168,6 +168,15 @@ def _click(action: str, a: dict, cwd: str | None, look, model=None) -> Verdict:
         return hit
     if _risky(info):
         return _v("review", "a click that may pay, order, delete or send something")
+    if "drag" in action:
+        end = _at(_point(a), look) if _point(a) else None
+        if end is None or end.get("found") is False:
+            return _v("review", "can't tell what this is dragged onto")
+        hit = _files(end, cwd, "dragging onto")
+        if hit is not None:
+            return hit
+        if _risky(end):
+            return _v("review", "dragging onto something that may delete or send it")
     return _ask_model(_v("allow", "a click on nothing protected"), info, model)
 
 

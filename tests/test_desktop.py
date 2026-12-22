@@ -132,6 +132,19 @@ def test_holding_a_key_is_pressing_it_and_a_drag_starts_at_the_pointer(env):
     assert _a({"action": "hold_key", "text": "Return"}, look)[1] == "protected-path"
     assert _a({"action": "left_click_drag", "coordinate": [9, 9]}, look)[1] == "protected-path"
     assert look.asked[-1] == ("pointer",)
+    assert _a({"action": "drag", "coordinate": [9, 9]}, look)[1] == "protected-path" and look.asked[-1] == ("pointer",)
+
+
+def test_where_a_drag_ends(env):
+    def onto(labels=(), paths=(), **k):
+        def look(*args):
+            end = args == ("at", "9", "9")
+            return {"trusted": True, "labels": list(labels) if end else [], "paths": list(paths) if end else ["/tmp/a"], **(k if end else {})}
+        return _a({"action": "left_click_drag", "start_coordinate": [5, 6], "coordinate": [9, 9]}, look)
+    home, _ = env
+    assert onto(["Documents"]) == ("allow", "desktop")
+    assert onto(["Trash"])[0] == onto(found=False)[0] == "review"
+    assert onto(paths=[f"{home}/.ssh"]) == ("review", "protected-path")
 
 
 def opinion(answer="review", risk=0.97):

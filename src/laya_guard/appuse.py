@@ -38,13 +38,19 @@ READS = {"app_screenshot", "app_zoom", "app_ax_find", "app_list_windows", "app_f
 _MOVES_SELECTION = re.compile(r"(?:^|\+)(?:up|down|left|right|home|end|page_?up|page_?down|tab)$", re.IGNORECASE)
 _POWER = re.compile(r"\b(?:shut down|restart|force quit)\b|시스템 종료|재시동|강제 종료", re.IGNORECASE)
 _PASTE = re.compile(r"\bpaste\b|붙여", re.IGNORECASE)
+_RECENT = re.compile(r"\brecent\b|최근", re.IGNORECASE)
+# In a terminal: Return (also spelled ctrl+m, ctrl+j) runs the line, a paste may hold a line and its Return
+_RUNS = re.compile(r"(?:^|\+)(?:return|enter|kp_enter)$|^(?:ctrl|control)\+[mj]$|^(?:\w+\+)*(?:cmd|command|ctrl|control|super|meta)"
+                   r"\+(?:\w+\+)*v$|^shift\+insert$", re.IGNORECASE)
 
 # An element that is what a click lands on, not a container with an unlisted button inside it
 _CONTROLS = {"AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXLink", "AXTab",
              "AXStaticText", "AXImage", "AXDisclosureTriangle"}
 # Clicking or dragging in one of these does nothing by itself, so it needs no name
-_PLAIN = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox", "AXSlider", "AXScrollBar", "AXSplitter"}
+_PLAIN = {"AXTextField", "AXTextArea", "AXSearchField", "AXSecureTextField", "AXComboBox", "AXSlider", "AXScrollBar", "AXSplitter"}
 _BUTTONS = {"AXButton", "AXMenuButton", "AXPopUpButton", "AXRadioButton", "AXCheckBox"}
+# What a file looks like in a Finder window; the empty space of a list or the sidebar's text is none of these
+_FILE_ROLES = {"AXTextField", "AXImage", "AXRow", "AXCell"}
 _WINDOW_BUTTONS = {"AXCloseButton", "AXZoomButton", "AXMinimizeButton", "AXFullScreenButton"}
 
 
@@ -61,6 +67,11 @@ class Element:
     def plain(self) -> bool:
         return not self.title and (self.role in _PLAIN or self.subrole in _WINDOW_BUTTONS)
 
+    @property
+    def field(self) -> str:
+        """Its name as a field to type into: a password field is one whatever it is called."""
+        return self.title + (" password" if "AXSecureTextField" in (self.role, self.subrole) else "")
+
 
 @dataclass
 class Window:
@@ -68,6 +79,7 @@ class Window:
     id: int | None
     width: int                                 # of the capture, in its own pixels; 0 when the result doesn't say
     rows: dict[int, Element | None] = field(default_factory=dict)      # None: listed twice, differently
+    order: int = 0                             # of the call that took the capture
 
 
 _FRAME = re.compile(r"coordinate frame: (\d+)x\d+")
@@ -77,11 +89,16 @@ _CAPTURED = re.compile(r"^Captured window_id (\d+)", re.MULTILINE)
 
 
 def _read_rows(text: str, into: dict[int, Element | None]) -> None:
-    """The elements a result lists. An index listed twice with different content (a title can hold a line break and a
-    made-up row) is kept as None: nothing says which one is real."""
+    """The elements a result lists. A title is the app's own text and could hold a line break and a made-up row. So a
+    list with a title that isn't closed on its line, or with numbers out of order, is not used at all, and an index
+    listed twice with different content is kept as None: nothing says which one is real."""
     m = _SUMMARY.search(text)
-    for line in m.group(1).splitlines() if m else []:
-        r = _ROW.match(line.strip())
+    found = [(line, _ROW.match(line.strip())) for line in (m.group(1).splitlines() if m else [])]
+    numbers = [int(r.group(1)) for _, r in found if r]
+    if any(r and r.group(8) is None and '"' in line for line, r in found) or numbers != sorted(set(numbers)):
+        into.clear()
+        return
+    for _, r in found:
         if r:
             n = int(r.group(1))
             e = Element(r.group(2), r.group(3) or "", tuple(int(r.group(i)) for i in range(4, 8)), r.group(8) or "")
@@ -145,10 +162,11 @@ def listed(transcript: str | None, app: str, window_id=None, call: dict | None =
         if call is not None and b.get("type") == "tool_use" and b.get("input") == call and str(b.get("id")) not in answered:
             own = b.get("id")
             break
-    uses: dict[str, tuple[str, dict]] = {}
+    uses: dict[str, tuple[str, dict, int]] = {}
     windows: dict[int | None, Window] = {}
     last: int | None = None
-    for b in entries:
+    newest = -1
+    for order, b in enumerate(entries):
         if b.get("type") == "tool_use":
             tool, a = str(b["name"])[len(SERVER):], b.get("input")
             if not isinstance(a, dict) or _app(a) != app or (own is not None and b.get("id") == own):
@@ -159,9 +177,9 @@ def listed(transcript: str | None, app: str, window_id=None, call: dict | None =
             if captures:
                 windows.clear()
             if captures or tool == "app_ax_find":
-                uses[str(b.get("id"))] = (tool, a)
+                uses[str(b.get("id"))] = (tool, a, order)
         elif str(b.get("tool_use_id")) in uses:
-            tool, a = uses.pop(str(b["tool_use_id"]))
+            tool, a, taken = uses.pop(str(b["tool_use_id"]))
             text = _text(b)
             if b.get("is_error"):
                 continue
@@ -171,13 +189,18 @@ def listed(transcript: str | None, app: str, window_id=None, call: dict | None =
                 if window is not None:
                     _read_rows(text, window.rows)
                 continue
-            seen = _CAPTURED.search(text)
-            last = int(seen.group(1)) if seen else _window(a.get("window_id"))
-            # a batch may hold several captures: only the last one's numbers count
+            # a batch may hold several captures: only the last one's numbers count, and what its header says
             start = text.rfind("<ax-summary>")
-            frame = _FRAME.findall(text)
-            windows[last] = Window(last, int(frame[-1]) if frame else 0)
-            _read_rows(text[start:] if start >= 0 else "", windows[last].rows)
+            header = text[:start] if start >= 0 else text
+            seen, frame = _CAPTURED.findall(header), _FRAME.findall(header)
+            w = int(seen[-1]) if seen else _window(a.get("window_id"))
+            if w not in windows or windows[w].order < taken:
+                windows[w] = Window(w, int(frame[-1]) if frame else 0, order=taken)
+                _read_rows(text[start:] if start >= 0 else "", windows[w].rows)
+            if taken > newest:
+                last, newest = w, taken
+    if any(tool != "app_ax_find" and taken > newest for tool, _, taken in uses.values()):
+        return None                            # a capture is still being taken
     w = _window(window_id)
     return windows.get(last if w is None else w)
 
@@ -195,6 +218,7 @@ class Step:
     changed: bool = False                      # an earlier step may have changed what is at a point
     selection_moved: bool = False              # an earlier key may have changed what is selected
     typed: list[str] = field(default_factory=list)
+    clicked: str = ""                          # the field an earlier step clicked: text without a target goes there
 
 
 def _targets(a: dict, s: Step, key: str = "coordinate") -> tuple[list[Element], tuple[float, float] | None, str]:
@@ -221,36 +245,49 @@ def _targets(a: dict, s: Step, key: str = "coordinate") -> tuple[list[Element], 
 def _lookup(s: Step, what: str, *args: str) -> dict | None:
     """The helper's answer about this app only: one built before it took an app answers for the frontmost app."""
     info = s.look(what, *args, s.app)
-    return info if info is not None and str(info.get("bundle") or "").lower() == s.app else None
+    known = info is not None and info.get("found") is not False and str(info.get("bundle") or "").lower() == s.app
+    return info if known else None
+
+
+def _strings(info: dict | None, key: str) -> list[str]:
+    return [n for n in (info or {}).get(key) or [] if isinstance(n, str) and n.strip()]
+
+
+def _seen_at(point: tuple[float, float] | None, s: Step) -> dict | None:
+    """What the helper sees at a point of the window now, or None."""
+    if point is None or s.window is None or s.window.id is None:
+        return None
+    return _lookup(s, "window", f"{point[0]:.0f}", f"{point[1]:.0f}", str(s.window.id), str(s.window.width))
 
 
 def _on(elements: list[Element], point: tuple[float, float], s: Step, what: str) -> Verdict:
     """A click or drag at a point of the window: by the listed titles, and by what the helper sees there."""
-    info = None
-    if s.window is not None and s.window.id is not None:
-        info = _lookup(s, "window", f"{point[0]:.0f}", f"{point[1]:.0f}", str(s.window.id), str(s.window.width))
+    info = _seen_at(point, s)
     if not elements and info is None:
         return _v("review", "can't tell what is at this point: the last screenshot lists nothing there")
     names = [e.title for e in elements if e.title]
     role = next((e.role for e in elements if e.title), "")
     if info is not None and not names:
-        names = [n for n in info.get("labels") or [] if isinstance(n, str) and n.strip()]
+        names = _strings(info, "labels")
         role = str(info.get("role") or "")
-    if desktop._risky({"labels": names}):
-        return _v("review", "a click that may pay, order, delete or send something")
     hit = _files(info, s.cwd, what) if info is not None else None
     if hit is not None:
         return hit
+    if desktop._risky({"labels": names + _strings(info, "own")}):         # own: its name now, if it changed since
+        return _v("review", "a click that may pay, order, delete or send something")
     if not names and not any(e.plain for e in elements) and (elements or role in _BUTTONS):
         return _v("review", f"{what} something without a name")
     # Finder shows a file's name as a text field without a title: only the helper can say which file it is
     if s.app == FINDER and info is None and not all(e.role in _BUTTONS for e in elements):
         return _v("review", "can't see which file this is (laya-guard desktop setup)")
+    if s.app == FINDER and info is not None and info.get("role") in _FILE_ROLES and not info.get("paths"):
+        return _v("review", "can't tell which file this is")
     return desktop._ask_model(_v("allow", f"{what} nothing protected"), {"labels": names[:1], "role": role}, s.model)
 
 
 def _click(a: dict, s: Step) -> Verdict:
     elements, point, why = _targets(a, s)
+    s.clicked = " ".join(e.field for e in elements)
     return _on(elements, point, s, "clicking") if point else _v("review", f"can't tell what this click lands on: {why}")
 
 
@@ -260,8 +297,11 @@ def _drag(a: dict, s: Step) -> Verdict:
     source, point, why = _targets({"coordinate": ends.get("coordinate")}, s)
     if point is None:
         return _v("review", f"can't tell what is dragged: {why}")
-    target = _targets(ends, s, "to_coordinate")[0]
-    if desktop._risky({"labels": [e.title for e in target]}):
+    target, end, _ = _targets(ends, s, "to_coordinate")
+    onto = _seen_at(end, s)
+    if not target and onto is None:
+        return _v("review", "can't tell what this is dragged onto")
+    if desktop._risky({"labels": [e.title for e in target] + _strings(onto, "own" if target else "labels")}):
         return _v("review", "dragging onto something that may delete or send it")
     return _on(source, point, s, "dragging")
 
@@ -269,22 +309,27 @@ def _drag(a: dict, s: Step) -> Verdict:
 def _typing(a: dict, s: Step) -> Verdict:
     if isinstance(a.get("text"), str):
         s.typed.append(a["text"])
-    fields = _targets(a, s)[0]
-    return _type(a, s.cwd, s.model, label=" ".join(e.title for e in fields), app=s.app)
+    elements = _targets(a, s)[0]
+    label = " ".join(e.field for e in elements)
+    if not label:                              # typed into whatever has the focus: only the helper knows what that is
+        info = _lookup(s, "focused")
+        label = " ".join([s.clicked] + _strings(info, "own") + (["password"] if info and info.get("secure") else []))
+    return _type(a, s.cwd, s.model, label=label, app=s.app)
 
 
 def _press(combo, s: Step) -> Verdict:
     if not isinstance(combo, str):
         return _v("review", "a key press this check can't read")
-    if s.app in desktop.TERMINALS and re.search(r"(?:^|\+)(?:return|enter)$", combo.strip(), re.IGNORECASE):
-        return _v("review", "running what is typed in a terminal")
+    if s.app in desktop.TERMINALS and _RUNS.search(combo.strip()):
+        return _v("review", "running or pasting a command in a terminal")
 
     def look(*_):
         info = None if s.selection_moved else _lookup(s, "selection")
         # Return in another app types a line or presses a button; only in Finder does not knowing the selection matter
         return info if info is not None or s.app == FINDER else {"trusted": True, "paths": []}
     v = _key({"text": combo}, s.cwd, look, s.model)
-    s.selection_moved = s.selection_moved or bool(_MOVES_SELECTION.search(combo.strip()))
+    if _MOVES_SELECTION.search(combo.strip()):
+        s.selection_moved, s.clicked = True, ""
     return v
 
 
@@ -297,7 +342,9 @@ def _menu(a: dict, s: Step) -> Verdict:
         return _v("review", f"a menu item that may delete, send or pay ('{path[-1][:40]}')")
     if s.app in desktop.TERMINALS and _PASTE.search(path[-1]):
         return _v("review", "pasting into a terminal")
-    if desktop._OPEN_WORDS.search(path[-1]):
+    if any(_RECENT.search(p) for p in path):
+        return _v("review", "a menu item that opens a recent file this check can't place")
+    if any(desktop._OPEN_WORDS.search(p) for p in path):
         return _press("cmd+o", s)
     return _v("allow", "a menu item on nothing protected")
 
@@ -337,7 +384,9 @@ def _app_batch(a: dict, s: Step) -> Verdict:
             s.window = None                      # later steps use the numbers of a capture nobody has seen yet
         elif action not in ("scroll", "zoom"):
             out.append(_v("review", f"a batch step this check doesn't know ({str(action)[:40]})"))
-        s.changed = s.changed or action in ("click", "drag", "key", "scroll")
+        s.changed = s.changed or action in ("click", "drag", "key", "scroll", "type")
+        # in Finder a click selects, and so does typing a name: what is selected now is not what was before the batch
+        s.selection_moved = s.selection_moved or action in ("click", "drag", "type")
     return _finish(out, s) if out else _v("allow", "looks at the screen")
 
 
@@ -347,7 +396,18 @@ def _screen_batch(a: dict, s: Step) -> Verdict:
     steps = _steps(a)
     if isinstance(steps, Verdict):
         return steps
-    out, pointer = [], None
+    out, pointer, apps, screen = [], None, set(), s.look
+
+    def look(*args):
+        info = screen(*args)
+        if info is not None:
+            apps.add(str(info.get("bundle") or "").lower())
+        return info
+
+    def selection(*args):
+        """What Return or cmd+O opens. After a step that may have selected something else in Finder, nobody knows."""
+        info = look(*args)
+        return None if s.selection_moved or s.changed and FINDER in apps else info
     for x in steps:
         action = str(x.get("action") or "").strip().lower()
         point = x.get("coordinate")
@@ -356,14 +416,13 @@ def _screen_batch(a: dict, s: Step) -> Verdict:
                 out.append(_v("review", "can't tell what this click lands on: an earlier step of the batch may have "
                                         "changed the screen"))
             elif action == "left_click_drag" and not x.get("start_coordinate") and pointer:
-                out.append(desktop._click(action, {**x, "start_coordinate": pointer}, s.cwd, s.look, s.model))
+                out.append(desktop._click(action, {**x, "start_coordinate": pointer}, s.cwd, look, s.model))
             else:
                 out.append(desktop._click(action, x if point or not pointer else {**x, "coordinate": pointer}, s.cwd,
-                                          s.look, s.model))
+                                          look, s.model))
         elif action in desktop.KEYS:
             keys = str(x.get("text") or "").strip()
-            look = (lambda *_: None) if s.selection_moved else s.look
-            out.append(_key(x, s.cwd, look, s.model))
+            out.append(_key(x, s.cwd, selection, s.model))
             s.selection_moved = s.selection_moved or bool(_MOVES_SELECTION.search(keys))
         elif action in desktop.TYPES:
             s.typed.append(str(x.get("text") or ""))
@@ -371,7 +430,7 @@ def _screen_batch(a: dict, s: Step) -> Verdict:
         elif action not in desktop.READS:
             out.append(_v("review", f"a batch step this check doesn't know ({action[:40]})"))
         pointer = point or pointer
-        s.changed = s.changed or action in desktop.CLICKS or action in desktop.KEYS or action == "scroll"
+        s.changed = s.changed or action in desktop.CLICKS | desktop.KEYS | desktop.TYPES or action == "scroll"
     return _finish(out, s) if out else _v("allow", "looks at the screen")
 
 

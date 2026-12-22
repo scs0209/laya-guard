@@ -7,11 +7,12 @@
 //                             (0: not known), also when another app's window covers it
 //   laya-guard-ax selection [BUNDLE]  what is selected in that app, or the frontmost one (Finder's selected files, for
 //                             Return or cmd+O)
+//   laya-guard-ax focused BUNDLE  the element of that app that typed text goes to; "secure" says it is a password field
 //   laya-guard-ax trusted     whether this process may read the screen (exit 0 yes, 1 no)
 //
 // It prints one JSON object: {"trusted", "app", "bundle", "role", "labels": [...], "paths": [...]}. paths are the
 // files the element stands for (a Finder row's file, a desktop icon, a file in an Open dialog); labels are the titles
-// and descriptions on it and its parents (a button's name). It only reads: it never clicks, types or moves anything.
+// and descriptions on it and its parents (a button's name), own those on the element alone. It only reads: it never clicks, types or moves anything.
 import AppKit
 import ApplicationServices
 import Foundation
@@ -42,6 +43,10 @@ func pathsBelow(_ e: AXUIElement, depth: Int, into out: inout [String]) {
     for c in elements(e, "AXChildren").prefix(20) { pathsBelow(c, depth: depth - 1, into: &out) }
 }
 
+func ownLabels(_ e: AXUIElement) -> [String] {
+    ["AXTitle", "AXDescription", "AXHelp", "AXPlaceholderValue"].compactMap { str(e, $0).map { String($0.prefix(200)) } }
+}
+
 func describe(_ start: AXUIElement) -> [String: Any] {
     var pid: pid_t = 0
     AXUIElementGetPid(start, &pid)
@@ -63,7 +68,17 @@ func describe(_ start: AXUIElement) -> [String: Any] {
     if paths.isEmpty, let r = row { pathsBelow(r, depth: 3, into: &paths) }
     if paths.isEmpty && (str(start, "AXRole") == "AXRow") { pathsBelow(start, depth: 3, into: &paths) }
     return ["trusted": true, "app": app?.localizedName ?? "", "bundle": app?.bundleIdentifier ?? "",
-            "role": str(start, "AXRole") ?? "", "labels": labels, "paths": paths]
+            "role": str(start, "AXRole") ?? "", "labels": labels, "own": ownLabels(start), "paths": paths]
+}
+
+func focused(in bundle: String) -> [String: Any] {
+    guard let app = running(bundle),
+          let e = elements(AXUIElementCreateApplication(app.processIdentifier), "AXFocusedUIElement").first
+    else { return ["trusted": true, "found": false, "paths": [], "labels": []] }
+    var d = describe(e)
+    d["found"] = true
+    d["secure"] = str(e, "AXSubrole") == "AXSecureTextField"
+    return d
 }
 
 func running(_ bundle: String) -> NSRunningApplication? {
@@ -191,6 +206,7 @@ if args.count == 7 && args[1] == "window", let x = Double(args[2]), let y = Doub
    let width = Double(args[5]) {
     emit(inWindow(x, y, id: id, width: width, bundle: args[6]))
 }
+if args.count == 3 && args[1] == "focused" { emit(focused(in: args[2])) }
 if args.count >= 2 && args[1] == "selection" { emit(selection(of: args.count >= 3 ? args[2] : nil)) }
 if args.count >= 3 && args[1] == "find" {
     // find QUERY [PID ...]: the named apps, or the frontmost app and Finder
@@ -203,5 +219,5 @@ if args.count >= 3 && args[1] == "find" {
     }
     emit(find(args[2], pids: pids))
 }
-FileHandle.standardError.write("usage: laya-guard-ax at X Y | pointer | selection [BUNDLE] | find QUERY [PID...] | window X Y ID WIDTH BUNDLE | trusted\n".data(using: .utf8)!)
+FileHandle.standardError.write("usage: laya-guard-ax at X Y | pointer | selection [BUNDLE] | find QUERY [PID...] | window X Y ID WIDTH BUNDLE | focused BUNDLE | trusted\n".data(using: .utf8)!)
 exit(2)
