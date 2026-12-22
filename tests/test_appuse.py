@@ -133,9 +133,34 @@ def test_captures_that_overlap(env, talk):
     assert _click(talk, element_index=1) == "review"
     use("c"), use("d"), result("c", "Archive")
     assert _click(talk, element_index=1) == "review"                              # the newer one is still being taken
+    talk._add("user", {"type": "tool_result", "tool_use_id": "d", "content": "failed", "is_error": True})
+    assert _click(talk, element_index=1) == "review"                              # it failed: the older one is still old
+    use("e"), use("f"), talk._add("user", {"type": "tool_result", "tool_use_id": "f", "content": "x", "is_error": True})
+    result("e", "Archive")
+    assert _click(talk, element_index=1) == "review"
     two = listing(['[1] AXButton [1,1 9×9] "Delete"'], 1) + "\n" + listing(['[1] AXButton [1,1 9×9] "Archive"'], 2)
     talk.call("app_batch", {"app": MAIL, "actions": [{"action": "screenshot"}]}, two)
     assert _click(talk, element_index=1, window_id=2) == "allow" and _click(talk, element_index=1, window_id=1) == "review"
+
+
+def test_a_point_after_another_action(env, talk):
+    """What the screenshot listed at a point may be gone after an action: only the helper can say what is there now."""
+    point = {"coordinate": [20, 20]}
+    assert _click(talk, **point) == "allow"
+    talk.call("app_click", {"app": FINDER, "element_index": 1}, "ok").call("app_zoom", {"app": MAIL}, "ok")
+    assert _click(talk, **point) == "allow"                                       # another app, and only a look
+    for tool, inp in (("app_click", {"app": MAIL, "element_index": 1}), ("app_scroll", {"app": MAIL, "dy": 5}),
+                      ("computer_batch", {"actions": [{"action": "left_click", "coordinate": [1, 1]}]})):
+        talk.call("app_screenshot", {"app": MAIL}, listing(ROWS)).call(tool, inp, "ok")
+        assert _click(talk, **point) == "review", tool
+        assert _click(talk, element_index=1) == "allow"                           # the tool refuses an index that moved
+        assert _click(talk, look=at(labels=["Archive"], app=MAIL), **point) == "allow"
+        assert _j("app_drag", {"app": MAIL, "coordinate": [20, 20], "to_coordinate": [30, 440]}, talk)[0] == "review"
+    shot, click = {"action": "screenshot"}, {"action": "click", "element_index": 1}
+    talk.call("app_batch", {"app": MAIL, "actions": [click, shot]}, listing(ROWS))
+    assert _click(talk, **point) == "allow"
+    talk.call("app_batch", {"app": MAIL, "actions": [shot, click]}, listing(ROWS))
+    assert _click(talk, **point) == "review"
 
 
 def at(paths=(), labels=(), app=FINDER, role="AXTextField"):
@@ -201,7 +226,9 @@ def test_typing(env, talk):
     assert _j("app_type", {"app": MAIL, "text": "hunter2"}, talk, secure)[0] == "review"               # only the focus is known
     assert t("rm -rf ~/") == ("review", "destructive-fs")                         # may be prose, or an editor's terminal
     assert t("rm -rf ~/", TERM) == ("block", "destructive-fs")
-    assert t("cat ~/.ssh/id_rsa", TERM)[0] == "review"
+    assert t("echo x > ~/.aws/credentials", TERM) == ("block", "protected-path")  # a write, not only a path that is read
+    assert t("echo x > ~/.aws/credentials")[0] == "review"
+    assert t("cat ~/.ssh/id_rsa", TERM)[0] == "block"                             # as it is in a shell
     assert t("./deploy.sh", TERM)[0] == "review" and t("git status", TERM)[0] == "allow"
 
 
@@ -241,6 +268,11 @@ def test_drags(env, talk):
     assert d(coordinate=[20, 445], to_coordinate=[510, 510]) == "review"
     assert d(path=[[20, 445], [100, 100], [510, 510]]) == "review"
     assert d(coordinate=[20, 445], to_coordinate=[590, 590]) == "review"          # onto something nobody can name
+    def into(*a):
+        return {"trusted": True, "found": True, "bundle": MAIL, "labels": ["List"], "paths": [f"{env[0]}/.ssh"] if a[1] == "590" else []}
+    ends = {"coordinate": [20, 445], "to_coordinate": [590, 590]}
+    assert _j("app_drag", {"app": MAIL, **ends}, talk, into) == ("review", "protected-path")
+    assert _j("app_batch", {"app": MAIL, "actions": [{"action": "drag", **ends}]}, talk, into) == ("review", "protected-path")
     def onto(*a):
         return {"trusted": True, "found": True, "bundle": MAIL, "labels": ["Trash"] if a[1] == "590" else ["List"]}
     assert _j("app_drag", {"app": MAIL, "coordinate": [20, 445], "to_coordinate": [590, 590]}, talk, onto)[0] == "review"
@@ -260,6 +292,11 @@ def test_app_batches(env, talk):
     assert b(click, click)[0] == "allow" and b(click, {"action": "click", "coordinate": [20, 20]})[0] == "review"
     assert b({"action": "type", "text": "a"}, {"action": "click", "coordinate": [20, 20]})[0] == "review"
     assert b({"action": "click", "element_index": 7}, {"action": "type", "text": "hunter2"})[0] == "review"      # Password
+    text, tab = {"action": "type", "text": "hello"}, {"action": "key", "combo": "tab"}
+    field = {"action": "click", "element_index": 3}
+    assert b(field, text)[0] == b(text)[0] == b(field, tab)[0] == "allow"
+    assert b(field, text, tab, text)[0] == "review"                               # the next field may be the password
+    assert b(field, tab, {**text, "element_index": 3})[0] == "allow"
     here = lambda *a: {"trusted": True, "found": True, "bundle": FINDER, "paths": ["/tmp/a"]}
     for first in (click, {"action": "type", "text": "id"}):                       # it selects something else in Finder
         steps = {"app": FINDER, "actions": [first, {"action": "key", "combo": "cmd+down"}]}

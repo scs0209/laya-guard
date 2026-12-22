@@ -293,16 +293,19 @@ def _command(text: str, cwd: str | None, app: str) -> Verdict | None:
 def _type(a: dict, cwd: str | None, model=None, label: str = "", app: str = "") -> Verdict:
     """label: the field's name, when it is known; app: the bundle ID of the app typed into, when the call names it."""
     text = " ".join(browser._strs(a.get("text"), a.get("value")))
+    found = []                                 # every rule that has a say; the strictest one decides
     hit = browser._sensitive_text(text, label)
     if hit is not None:
-        return dataclasses.replace(hit, policy_id="desktop") if hit.policy_id == "browser" else hit
+        found.append(dataclasses.replace(hit, policy_id="desktop") if hit.policy_id == "browser" else hit)
     paths = [m.group(1) for m in _PATHLIKE.finditer(text)][:50]
     rule = judge_accesses([("read", p) for p in paths], cwd) if paths else None
     if rule is not None:
-        return _v(rule.action, f"typing the path of a protected file ({rule.reason})", "protected-path")
+        found.append(_v(rule.action, f"typing the path of a protected file ({rule.reason})", "protected-path"))
     command = _command(text, cwd, app) if text.strip() else None
     if command is not None:
-        return command
+        found.append(command)
+    if found:
+        return browser._worst(found)
     allowed = _v("allow", "typing ordinary text")
     return _confirm(allowed, f"desktop: type this text: {text}", "this typed text", model) if text.strip() else allowed
 

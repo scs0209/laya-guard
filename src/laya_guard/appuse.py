@@ -36,6 +36,7 @@ READS = {"app_screenshot", "app_zoom", "app_ax_find", "app_list_windows", "app_f
          "app_bring_to_current_space", "list_apps", "list_granted_applications", "open_application", "request_access",
          "request_full_control", "release_full_control", "switch_display"}
 _MOVES_SELECTION = re.compile(r"(?:^|\+)(?:up|down|left|right|home|end|page_?up|page_?down|tab)$", re.IGNORECASE)
+_MOVES_FOCUS = re.compile(r"(?:^|\+)tab$", re.IGNORECASE)
 _POWER = re.compile(r"\b(?:shut down|restart|force quit)\b|시스템 종료|재시동|강제 종료", re.IGNORECASE)
 _PASTE = re.compile(r"\bpaste\b|붙여", re.IGNORECASE)
 _RECENT = re.compile(r"\brecent\b|최근", re.IGNORECASE)
@@ -79,7 +80,7 @@ class Window:
     id: int | None
     width: int                                 # of the capture, in its own pixels; 0 when the result doesn't say
     rows: dict[int, Element | None] = field(default_factory=dict)      # None: listed twice, differently
-    order: int = 0                             # of the call that took the capture
+    stale: bool = False                        # something was done since: another thing may be at a point now
 
 
 _FRAME = re.compile(r"coordinate frame: (\d+)x\d+")
@@ -165,23 +166,35 @@ def listed(transcript: str | None, app: str, window_id=None, call: dict | None =
     uses: dict[str, tuple[str, dict, int]] = {}
     windows: dict[int | None, Window] = {}
     last: int | None = None
-    newest = -1
+    newest = acted = -1                        # when the newest capture was asked for, and the last action
     for order, b in enumerate(entries):
         if b.get("type") == "tool_use":
             tool, a = str(b["name"])[len(SERVER):], b.get("input")
-            if not isinstance(a, dict) or _app(a) != app or (own is not None and b.get("id") == own):
+            if not isinstance(a, dict) or (own is not None and b.get("id") == own):
+                continue
+            if tool == "computer_batch":
+                acted = order
+            if _app(a) != app:
                 continue
             steps = a.get("actions")
             captures = tool == "app_screenshot" or tool == "app_batch" and isinstance(steps, list) and any(
                 isinstance(s, dict) and s.get("action") == "screenshot" for s in steps)
+            # what a batch does before its last capture shows in it, what it does after doesn't
+            after = [s.get("action") for s in steps if isinstance(s, dict)] if tool == "app_batch" and captures else []
+            while "screenshot" in after:
+                after = after[after.index("screenshot") + 1:]
+            if any(x != "zoom" for x in after) or not captures and (tool not in READS or tool == "app_scroll"):
+                acted = order
             if captures:
                 windows.clear()
+                newest = order
             if captures or tool == "app_ax_find":
                 uses[str(b.get("id"))] = (tool, a, order)
         elif str(b.get("tool_use_id")) in uses:
             tool, a, taken = uses.pop(str(b["tool_use_id"]))
             text = _text(b)
-            if b.get("is_error"):
+            # what was asked for before the newest capture says nothing about the window now, even when that one failed
+            if b.get("is_error") or taken < newest:
                 continue
             if tool == "app_ax_find":
                 w = _window(a.get("window_id"))
@@ -194,15 +207,14 @@ def listed(transcript: str | None, app: str, window_id=None, call: dict | None =
             header = text[:start] if start >= 0 else text
             seen, frame = _CAPTURED.findall(header), _FRAME.findall(header)
             w = int(seen[-1]) if seen else _window(a.get("window_id"))
-            if w not in windows or windows[w].order < taken:
-                windows[w] = Window(w, int(frame[-1]) if frame else 0, order=taken)
-                _read_rows(text[start:] if start >= 0 else "", windows[w].rows)
-            if taken > newest:
-                last, newest = w, taken
-    if any(tool != "app_ax_find" and taken > newest for tool, _, taken in uses.values()):
-        return None                            # a capture is still being taken
+            windows[w] = Window(w, int(frame[-1]) if frame else 0)
+            _read_rows(text[start:] if start >= 0 else "", windows[w].rows)
+            last = w
     w = _window(window_id)
-    return windows.get(last if w is None else w)
+    window = windows.get(last if w is None else w)
+    if window is not None:
+        window.stale = acted >= newest
+    return window
 
 
 # --- one step --------------------------------------------------------------------------------------------------------
@@ -218,7 +230,8 @@ class Step:
     changed: bool = False                      # an earlier step may have changed what is at a point
     selection_moved: bool = False              # an earlier key may have changed what is selected
     typed: list[str] = field(default_factory=list)
-    clicked: str = ""                          # the field an earlier step clicked: text without a target goes there
+    clicked: str | None = None                 # the field an earlier step clicked: text without a target goes there
+    focus_moved: bool = False                  # an earlier step moved the focus to a field nobody can name
 
 
 def _targets(a: dict, s: Step, key: str = "coordinate") -> tuple[list[Element], tuple[float, float] | None, str]:
@@ -260,9 +273,12 @@ def _seen_at(point: tuple[float, float] | None, s: Step) -> dict | None:
     return _lookup(s, "window", f"{point[0]:.0f}", f"{point[1]:.0f}", str(s.window.id), str(s.window.width))
 
 
-def _on(elements: list[Element], point: tuple[float, float], s: Step, what: str) -> Verdict:
-    """A click or drag at a point of the window: by the listed titles, and by what the helper sees there."""
+def _on(elements: list[Element], point: tuple[float, float], s: Step, what: str, stale: bool) -> Verdict:
+    """A click or drag at a point of the window: by the listed titles, and by what the helper sees there. stale: the
+    titles are from before the last action, so they don't say alone what is at the point."""
     info = _seen_at(point, s)
+    if stale and info is None:
+        return _v("review", "can't tell what is at this point: something was done in this app since the last screenshot")
     if not elements and info is None:
         return _v("review", "can't tell what is at this point: the last screenshot lists nothing there")
     names = [e.title for e in elements if e.title]
@@ -287,8 +303,12 @@ def _on(elements: list[Element], point: tuple[float, float], s: Step, what: str)
 
 def _click(a: dict, s: Step) -> Verdict:
     elements, point, why = _targets(a, s)
-    s.clicked = " ".join(e.field for e in elements)
-    return _on(elements, point, s, "clicking") if point else _v("review", f"can't tell what this click lands on: {why}")
+    s.clicked, s.focus_moved = " ".join(e.field for e in elements), not elements
+    if point is None:
+        return _v("review", f"can't tell what this click lands on: {why}")
+    # an index is refused by the tool itself when another element is there now; a point isn't
+    by_index = isinstance(a.get("element_index"), (int, float))
+    return _on(elements, point, s, "clicking", s.window.stale and not by_index)
 
 
 def _drag(a: dict, s: Step) -> Verdict:
@@ -299,11 +319,13 @@ def _drag(a: dict, s: Step) -> Verdict:
         return _v("review", f"can't tell what is dragged: {why}")
     target, end, _ = _targets(ends, s, "to_coordinate")
     onto = _seen_at(end, s)
-    if not target and onto is None:
-        return _v("review", "can't tell what this is dragged onto")
-    if desktop._risky({"labels": [e.title for e in target] + _strings(onto, "own" if target else "labels")}):
-        return _v("review", "dragging onto something that may delete or send it")
-    return _on(source, point, s, "dragging")
+    verdicts = [_on(source, point, s, "dragging", s.window.stale)]
+    if onto is None and (not target or s.window.stale):
+        verdicts.append(_v("review", "can't tell what this is dragged onto"))
+    elif desktop._risky({"labels": [e.title for e in target] + _strings(onto, "own" if target else "labels")}):
+        verdicts.append(_v("review", "dragging onto something that may delete or send it"))
+    hit = _files(onto, s.cwd, "dragging onto") if onto is not None else None
+    return browser._worst(verdicts + ([hit] if hit is not None else []))
 
 
 def _typing(a: dict, s: Step) -> Verdict:
@@ -311,10 +333,15 @@ def _typing(a: dict, s: Step) -> Verdict:
         s.typed.append(a["text"])
     elements = _targets(a, s)[0]
     label = " ".join(e.field for e in elements)
-    if not label:                              # typed into whatever has the focus: only the helper knows what that is
+    unknown = not elements and s.focus_moved
+    if not elements and s.clicked is not None:
+        label = s.clicked
+    elif not label and not unknown:            # typed into whatever has the focus: only the helper knows what that is
         info = _lookup(s, "focused")
-        label = " ".join([s.clicked] + _strings(info, "own") + (["password"] if info and info.get("secure") else []))
-    return _type(a, s.cwd, s.model, label=label, app=s.app)
+        label = " ".join(_strings(info, "own") + (["password"] if info and info.get("secure") else []))
+    v = _type(a, s.cwd, s.model, label=label, app=s.app)
+    return browser._worst([v, _v("review", "can't tell which field this is typed into: an earlier step of the batch moved "
+                                           "the focus")]) if unknown else v
 
 
 def _press(combo, s: Step) -> Verdict:
@@ -329,7 +356,9 @@ def _press(combo, s: Step) -> Verdict:
         return info if info is not None or s.app == FINDER else {"trusted": True, "paths": []}
     v = _key({"text": combo}, s.cwd, look, s.model)
     if _MOVES_SELECTION.search(combo.strip()):
-        s.selection_moved, s.clicked = True, ""
+        s.selection_moved = True
+    if _MOVES_FOCUS.search(combo.strip()) and s.app not in desktop.TERMINALS:       # there it completes a word
+        s.clicked, s.focus_moved = None, True
     return v
 
 

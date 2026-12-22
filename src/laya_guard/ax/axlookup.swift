@@ -86,8 +86,17 @@ func running(_ bundle: String) -> NSRunningApplication? {
     NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier?.lowercased() == bundle.lowercased() }
 }
 
+// The window ID behind an accessibility window. There is no public call for it, so it is looked up by name: a macOS
+// without it gives nil, and the window is then "not found".
+func windowID(_ w: AXUIElement) -> CGWindowID? {
+    typealias Get = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    guard let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }
+    var id: CGWindowID = 0
+    return unsafeBitCast(f, to: Get.self)(w, &id) == .success ? id : nil
+}
+
 // The element at a point of one window. The hit test only sees the app's own front window at that place, so what it finds
-// must sit in a window with this one's frame; anything else (a sheet, another window of the app on top) is "not found".
+// must sit in this very window (another tab or window can have the same frame); anything else is "not found".
 func inWindow(_ x: Double, _ y: Double, id: CGWindowID, width: Double, bundle: String) -> [String: Any] {
     let none: [String: Any] = ["trusted": true, "found": false, "paths": [], "labels": []]
     guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
@@ -101,7 +110,7 @@ func inWindow(_ x: Double, _ y: Double, id: CGWindowID, width: Double, bundle: S
     var hit: AXUIElement?
     guard AXUIElementCopyElementAtPosition(app, Float(r.minX + x * scale), Float(r.minY + y * scale), &hit) == .success,
           let e = hit, let w = str(e, "AXRole") == "AXWindow" ? e : elements(e, "AXWindow").first,
-          let p = attr(w, "AXPosition"), let s = attr(w, "AXSize"),
+          windowID(w) == id, let p = attr(w, "AXPosition"), let s = attr(w, "AXSize"),
           CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return none }
     var at = CGPoint.zero, size = CGSize.zero
     AXValueGetValue(p as! AXValue, .cgPoint, &at)
