@@ -148,7 +148,7 @@ that is selected, or typing its path follows `protect.yaml`; a click on a button
 is asked about; typed secrets are blocked; and when the screen can't be read, the click is asked about. The Claude
 app's background tools (`app_click`, `app_batch`, ...) name an element of their last screenshot instead: such a click is
 judged by the title that screenshot listed and by what the helper sees there, and asked about when neither says. Run
-`laya-guard desktop setup` once to build the lookup helper, and give the Accessibility permission to the app that runs
+`laya-guard desktop setup` once to build the lookup helper (again after updating to 0.8.5, which needs a new one), and give the Accessibility permission to the app that runs
 the server (`laya-guard service install`), not to your terminal or the agent's app: whatever holds it can also drive
 the screen. A blocked browser or desktop call asks nobody, so it shows a macOS notification with the reason
 (`LAYA_GUARD_NOTIFY=dialog` shows it in the middle of the screen instead, `LAYA_GUARD_NOTIFY=0` turns it off).
