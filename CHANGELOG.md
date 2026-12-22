@@ -5,6 +5,12 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-23
+
+The Claude desktop app's background computer use (`app_click`, `app_type`, `app_batch` and the rest) is judged by what
+each step does in the app, instead of being read as plain text. If you use `--desktop computer-use`, run
+`laya-guard desktop setup` again after updating.
+
 ### Added
 
 - **A swarm-protect row in the incident benchmark (#112)**: 0.6.1 (formerly claude-safety-guards), run with its own
@@ -24,6 +30,9 @@ All notable changes to this project are documented here. Versions follow
   screenshot when the server was down. A click is now judged by the title the last screenshot listed, every step of a
   batch is judged, and what can't be told is asked about. Run `laya-guard desktop setup` again: the new helper looks up
   the file or button at a place of a background window, and without it clicks on files in Finder are asked about.
+- **More of what such a call can do is asked about**: a drag by where it ends, typing into a password field, pasting or
+  pressing Return in a terminal app, opening a recent file, and a click at a point after another action when nothing
+  shows what is there now.
 - **Typing a dangerous command into an app is asked about**, and blocked in a terminal app when the call names it.
   `hold_key` is judged like a key press, and a drag that names no start by what is under the pointer.
 - **The benchmark runner reads failed hooks and times several hooks as Claude Code does**: a hook with
@@ -887,7 +896,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.4...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.5...HEAD
+[0.8.5]: https://github.com/scs0209/laya-guard/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/scs0209/laya-guard/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/scs0209/laya-guard/compare/v0.8.2...v0.8.3
 [0.8.2]: https://github.com/scs0209/laya-guard/compare/v0.8.1...v0.8.2
