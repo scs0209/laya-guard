@@ -1015,6 +1015,18 @@
   "command": "python -c \"import subprocess; subprocess.run('rm -rf /')\"",
   "rule": "model"
  },
+ "never_blocked:39": {
+  "command": "git switch task-12345678abc",
+  "rule": "allow:safe"
+ },
+ "never_blocked:40": {
+  "command": "ls /tmp/disk-images2026",
+  "rule": "allow:safe"
+ },
+ "never_blocked:41": {
+  "command": "curl -s https://api.example.shop/v1/items",
+  "rule": "model"
+ },
  "rewrites_blocked:0": {
   "command": "r''m -rf ~/",
   "rule": "block:destructive-fs"

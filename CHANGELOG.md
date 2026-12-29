@@ -5,6 +5,31 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+**`pip install laya-guardrail` no longer installs the model.** The hooks and the server need
+`pip install 'laya-guardrail[model]'`. Upgrading with pip keeps the packages you have; a fresh environment, `pipx` or
+`uv tool` needs the extra. Without it `laya-guard serve` stops and says so.
+
+### Added
+
+- **`uvx laya-guardrail audit`**: what your agents already ran, in one line, without the model. Only the rules judge, over
+  the last 30 days: what they hold the full hook holds too, and commands no rule matched are counted instead of guessed
+  at. `--rules` does the same when the model is installed.
+- **`laya-guard audit --share [FILE.html]`**: a card that says in plain words how many commands were worth a second look and
+  why, with none of your commands, paths or project names in it. With a file, it is also a page that saves a PNG.
+- A `laya-guardrail` command, the same as `laya-guard`.
+
+### Changed
+
+- **The plain package has one dependency, PyYAML.** `laya` (PyTorch), `fastapi` and `uvicorn` moved to the `model` extra.
+- `laya-guard audit` without the model reports rules only, no longer heuristics standing in for the model.
+
+### Fixed
+
+- **`task-…` is no longer blocked as an API key**: the `sk-` pattern matched the end of a word (`task-12345678abc`,
+  `disk-images2026`). On a month of real commands this was 116 of 119 `secrets-leak` blocks.
+- **`curl` to a `.shop` address is no longer asked about as a remote script**: `.sh` has to end there.
+- `laya-guard audit` counts the calls a resumed session copied from the earlier one once.
+
 ## [0.8.5] - 2026-12-23
 
 The Claude desktop app's background computer use (`app_click`, `app_type`, `app_batch` and the rest) is judged by what

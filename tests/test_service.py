@@ -353,6 +353,7 @@ def test_serve_exits_0_when_it_is_told_to_stop(monkeypatch):
     import signal
     pytest.importorskip("fastapi")
     monkeypatch.setattr(cli, "_server_up", lambda host, port: False)
+    monkeypatch.setattr(cli, "_missing_extra", lambda: False)      # CI has no model
     codes = []
 
     def fake_run(host, port):

@@ -18,11 +18,10 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Security",
 ]
+# Only what the rules need, so `uvx laya-guardrail audit` starts in seconds. The server and the model (PyTorch) are the
+# `model` extra.
 dependencies = [
-  "laya",
   "pyyaml",
-  "fastapi",
-  "uvicorn",
 ]
 
 [project.urls]
@@ -31,10 +30,12 @@ Issues = "https://github.com/scs0209/laya-guard/issues"
 Changelog = "https://github.com/scs0209/laya-guard/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
+model = ["laya", "fastapi", "uvicorn"]
 dev = ["pytest"]
 
 [project.scripts]
 laya-guard = "laya_guard.cli:main"
+laya-guardrail = "laya_guard.cli:main"   # the package's own name, so `uvx laya-guardrail` finds a command
 
 [tool.setuptools.package-data]
 laya_guard = ["*.yaml", "*.html", "hooks/*", "ax/*", "static/sim/*", "static/vendor/*"]

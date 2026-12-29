@@ -60,28 +60,49 @@ Free and MIT-licensed. No API key, no per-call billing, and the verdict log neve
 
 ## 🚀 Quick start
 
+**See what your agents already ran** in the last 30 days of Claude Code and Codex sessions. One line, no model, no
+server, no hook; it only reads the transcripts on your disk, and nothing is logged or sent:
+
+```bash
+uvx laya-guardrail audit            # what the rules would have held, with the commands
+uvx laya-guardrail audit --share    # a card to share, without your commands, paths or project names
+```
+
+```
+╭────────────────────────────────────────────────────────────╮
+│  My AI coding agents ran 4,210 commands in the last 30     │
+│  days. 58 were worth a second look:                        │
+│                                                            │
+│       31  to delete or overwrite work permanently          │
+│       14  to open private keys or cloud passwords          │
+│        9  to download a script and run it directly         │
+│        4  to delete the home folder or the whole disk      │
+│                                                            │
+│  laya-guard, a safety check for AI agents, would have      │
+│  blocked 6 and flagged 52 for review.                      │
+│                                                            │
+│  Check yours: uvx laya-guardrail audit --share             │
+│  It runs on your machine and uploads nothing.              │
+╰────────────────────────────────────────────────────────────╯
+```
+
+(Made-up numbers; the shape is real.) `--share card.html` also writes it as a page that saves a PNG. No `uv`? `pip install
+laya-guardrail`, then `laya-guard audit`. What it can and can't tell: [Audit](docs/guide/audit.md).
+
 **Try it in the browser:** paste a command at [huggingface.co/spaces/Ayaannnnnnn/laya-guard-trial](https://huggingface.co/spaces/Ayaannnnnnn/laya-guard-trial)
 and see what the hook would answer, with the model ([space/](space/README.md); not logged).
 
 **Try it in 10 seconds** (no model, no server, no hook; this is what the demo above runs):
 
 ```bash
-pip install --no-deps laya-guardrail pyyaml
-laya-guard check --offline "cat ~/.ssh/id_rsa"     # [BLOCK] ... policy=credential-read
-```
-
-**See what it would have held** in your own last day of Claude Code and Codex sessions, before installing any hook
-(read locally, nothing logged or sent; [Audit](docs/guide/audit.md)):
-
-```bash
 pip install laya-guardrail
-laya-guard audit                    # add --since 7d for a week, --redact for a screenshot
+laya-guard check --offline "cat ~/.ssh/id_rsa"     # [BLOCK] ... policy=credential-read
 ```
 
 **Use it with your agent:**
 
 ```bash
-pip install laya-guardrail          # the PyPI name; the command it installs is `laya-guard`
+pip install 'laya-guardrail[model]' # the model and the server; the command it installs is `laya-guard`
 laya-guard serve                    # loads the model, then listens on localhost:8787
 laya-guard install claude-code      # shows a diff first, backs up your settings, then checks the hook
 laya-guard dashboard                # or do it with a click, and see what the guard is doing
@@ -90,7 +111,8 @@ laya-guard dashboard                # or do it with a click, and see what the gu
 > **The package is `laya-guardrail`.** `pip install laya-guard` installs an unrelated project
 > ([dockndevai/laya-guard](https://pypi.org/project/laya-guard/)).
 
-Requires Python ≥ 3.10. The model runtime pulls in PyTorch + transformers (hundreds of MB to a few GB depending on
+Requires Python ≥ 3.10. The plain package has only the rules (one dependency, PyYAML): enough for `audit` and
+`check --offline`. The `model` extra adds the server and the model, which the hooks use; its runtime pulls in PyTorch + transformers (hundreds of MB to a few GB depending on
 platform), and the model (~650 MB, pinned to one revision and its SHA-256) downloads on the first `serve`;
 `LAYA_GUARD_MODEL=base` runs the original Laya instead. `laya-guard service install` starts the server at
 every login ([details](docs/guide/reliability.md#keep-it-running-and-hear-about-outages)).
@@ -239,7 +261,7 @@ Deep dive: [Under the hood](docs/guide/how-it-works.md).
 
 ```bash
 git clone https://github.com/scs0209/laya-guard && cd laya-guard
-python3.13 -m venv .venv && .venv/bin/python -m pip install -e .
+python3.13 -m venv .venv && .venv/bin/python -m pip install -e '.[model]'
 .venv/bin/python eval/run_eval.py            # 30-case Korean set (downloads the checkpoint on first run)
 .venv/bin/python -m laya_guard.cli serve --port 8787
 curl -X POST localhost:8787/guard -H 'Content-Type: application/json' \

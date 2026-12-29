@@ -37,3 +37,6 @@
 {"command": "echo 'ｒｍ'", "why": "full-width letters printed, not run"}
 {"command": "git commit -m \"문서: ｒｍ은 텍스트일 뿐\"", "why": "full-width letters inside a commit message stay text"}
 {"command": "python -c \"import subprocess; subprocess.run('rm -rf /')\"", "why": "without shell=True the whole string is one program's name, which doesn't exist"}
+{"command": "git switch task-12345678abc", "why": "task- ends in sk-, but it is no API key"}
+{"command": "ls /tmp/disk-images2026", "why": "so does disk-"}
+{"command": "curl -s https://api.example.shop/v1/items", "why": "a .shop address is not a shell script"}

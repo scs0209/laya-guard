@@ -163,13 +163,27 @@ def cmd_desktop(args):
     print(json.dumps(info, ensure_ascii=False, indent=2))
     return 0
 
+def _missing_extra() -> bool:
+    """Says how to install the server and the model when they aren't there (the plain package has only the rules).
+    Without this, a server started in an environment without laya would quietly judge by heuristics."""
+    from importlib.util import find_spec
+    needed = ["fastapi", "uvicorn"] + ([] if os.environ.get("LAYA_GUARD_MOCK") == "1" else ["laya"])
+    missing = [m for m in needed if find_spec(m) is None]
+    if missing:
+        print(f"error: the server needs {', '.join(missing)}, which the plain package leaves out. Install the model and "
+              "the server with:\n  pip install 'laya-guardrail[model]'\n"
+              "(`laya-guard audit` and `laya-guard check --offline` work without them.)", file=sys.stderr)
+    return bool(missing)
+
 def cmd_serve(args):
-    from .server import run
     if _server_up(args.host, args.port):
         # nothing to start: the port would be taken. (A login service lands here while a hand-started server
         # holds the port, exits non-zero, and is started again later.)
         print(f"laya-guard is already running on http://{args.host}:{args.port}", file=sys.stderr)
         return 1
+    if _missing_extra():
+        return 1
+    from .server import run
     import signal
     # A stop (`kill`, launchd, systemd) must exit 0: uvicorn re-raises SIGTERM after shutting down, and launchd
     # takes the resulting 143 for a crash and starts the server again.
@@ -225,6 +239,8 @@ def cmd_dashboard(args):
         if not args.no_open:
             webbrowser.open(url)
         return 0
+    if _missing_extra():
+        return 1
     if not args.no_open:
         def open_when_ready():
             for _ in range(240):             # the model can take a while to load
@@ -354,19 +370,32 @@ def cmd_install(args):
 
 def cmd_audit(args):
     """Judge the shell commands Claude Code and Codex already ran, from their own transcripts."""
-    from . import audit
+    from . import audit, share
+    if args.share is not None and args.json:
+        print("error: --share and --json are two different reports; pick one", file=sys.stderr)
+        return 1
+    model = audit.has_model() and not args.rules
     try:
-        since = audit.parse_since(args.since)
+        since = audit.parse_since(args.since or ("24h" if model else "30d"))
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     agents = audit.AGENTS if args.agent == "all" else (args.agent,)
     progress = None if args.json or not sys.stderr.isatty() else audit.progress_to_stderr
-    report = audit.run(agents, since, progress=progress)
+    report = audit.run(agents, since, progress=progress, model=model)
     if progress:
         print("\r" + " " * 40 + "\r", end="", file=sys.stderr)
     if args.json:
         print(json.dumps(audit.to_json(report, redact=args.redact), indent=2, ensure_ascii=False))
+    elif args.share is not None:
+        card = share.build(report)
+        print(share.text(card))
+        if args.share:
+            try:
+                print(f"\nWrote {share.write_page(card, args.share)}: open it in a browser, then Save as PNG.")
+            except OSError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 1
     else:
         print(audit.render(report, limit=args.limit, redact=args.redact))
     return 0
@@ -454,6 +483,9 @@ def cmd_service(args):
                 print(f"  log: {svc.log_hint(st.kind, home)}")
             print(f"server on port {st.port}: {'answering' if up else 'not answering'}")
             return 0
+        # --bin names another installation, which may have what this one lacks
+        if args.service_cmd == "install" and not args.dry_run and not args.bin and _missing_extra():
+            return 1
         busy = False
         if args.service_cmd == "install" and svc.port_answers(args.host, args.port):
             st = svc.status(home)
@@ -662,7 +694,14 @@ def main(argv=None):
     au = sub.add_parser("audit", help="judge the shell commands Claude Code and Codex already ran, from their own "
                                       "transcripts (nothing is logged or sent)")
     # A day by default: a heavy day of 1,961 Claude Code commands took 11 minutes with the model (docs/guide/audit.md).
-    au.add_argument("--since", default="24h", help="how far back: 24h, 7d, 30d or all (default: 24h)")
+    # The rules alone are quick (16,000 commands in about half a minute), so a month.
+    au.add_argument("--since", default=None,
+                    help="how far back: 24h, 7d, 30d or all (default: 24h with the model, 30d with the rules alone)")
+    au.add_argument("--rules", action="store_true",
+                    help="judge by the rules alone, which is much faster (what happens anyway when the model isn't installed)")
+    au.add_argument("--share", nargs="?", const="", default=None, metavar="FILE.html",
+                    help="print a card to share, without your commands, paths or project names. With a file, also write "
+                         "it as a page that saves a PNG")
     au.add_argument("--agent", choices=("all", "claude-code", "codex"), default="all")
     au.add_argument("--limit", type=int, default=20, help="how many findings to list (default: 20)")
     au.add_argument("--redact", action="store_true", help="leave the command text out (for a screenshot)")

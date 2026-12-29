@@ -7,7 +7,11 @@ with the agent's source and ask setting, plus the protected paths), and reports 
 blocked.
 
 Nothing is written and nothing leaves the machine: the verdict log and the dashboard don't see these judgments, and
-the transcripts are only read. `--redact` leaves the command text out of the report, for a screenshot.
+the transcripts are only read. `--redact` leaves the command text out of the report, for a screenshot; `--share` prints
+a card with counts and fixed texts only (share.py).
+
+Without the model (the `model` extra isn't installed, or `--rules`) only the rules judge: what they hold, the full hook
+holds too, and the commands no rule matched are counted as such instead of guessed at.
 """
 from __future__ import annotations
 
@@ -15,12 +19,14 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import fileaccess
-from .guard import ASK_AGENTS, Verdict, is_mock, judge
+from .guard import ASK_AGENTS, Verdict, is_mock, judge, model_installed, rules_only
 
 AGENTS = ("claude-code", "codex")
 _RANK = {"allow": 0, "review": 1, "block": 2}
@@ -50,6 +56,7 @@ class Report:
     counts: dict = field(default_factory=dict)          # action -> number of calls
     sessions: dict = field(default_factory=dict)        # agent -> number of sessions read
     model: bool = False
+    unjudged: int = 0                                   # allowed only because no rule matched and no model was asked
     seconds: float = 0.0
 
 
@@ -99,7 +106,7 @@ def claude_calls(home: Path, since: datetime | None) -> tuple[list, int]:
     """Bash tool calls in Claude Code transcripts (subagents' included)."""
     root = home / ".claude" / "projects"
     files = list(_recent_files(sorted(root.glob("**/*.jsonl")), since)) if root.is_dir() else []
-    calls = []
+    calls, seen = [], set()                             # a resumed session's file starts with a copy of the earlier one
     for path in files:
         pending: dict[str, Call] = {}
         for o in _lines(path):
@@ -114,6 +121,10 @@ def claude_calls(home: Path, since: datetime | None) -> tuple[list, int]:
                     cmd = (part.get("input") or {}).get("command")
                     when = _time(o.get("timestamp"))
                     if isinstance(cmd, str) and cmd.strip() and (since is None or when is None or when >= since):
+                        key = (part.get("id"), when, cmd)
+                        if when is not None and key in seen:
+                            continue
+                        seen.add(key)
                         call = Call("claude-code", when, o.get("cwd"), cmd, path.stem)
                         calls.append(call)
                         pending[part.get("id")] = call
@@ -170,26 +181,68 @@ def judge_call(call: Call) -> Verdict:
     return fileaccess.stricter(v, fileaccess.judge_shell(call.command, cwd))
 
 
-def run(agents=AGENTS, since: datetime | None = None, home: Path | None = None, progress=None) -> Report:
+def _key(call: Call) -> tuple:
+    return call.agent, call.command, call.cwd
+
+
+def _collect(verdicts, total: int, progress) -> list:
+    out = []
+    for v in verdicts:
+        out.append(v)
+        if progress and len(out) % 50 == 0:
+            progress(len(out), total)
+    return out
+
+
+def _judge_with_model(calls: list, progress=None) -> list:
+    return _collect(map(judge_call, calls), len(calls), progress)
+
+
+def _rules_call(call: Call) -> Verdict:
+    with rules_only():
+        return judge_call(call)
+
+
+PARALLEL_FROM = 2000                                    # below this, starting processes costs more than it saves
+
+
+def _judge_by_rules(calls: list, progress=None) -> list:
+    """The rules are pure CPU work, about 5 ms a command, so a long history is shared between a few processes (at most
+    half the cores, never more than 4)."""
+    workers = min(4, (os.cpu_count() or 1) // 2)
+    if len(calls) >= PARALLEL_FROM and workers > 1:
+        try:
+            with ProcessPoolExecutor(workers) as pool:
+                return _collect(pool.map(_rules_call, calls, chunksize=50), len(calls), progress)
+        except (OSError, BrokenProcessPool):            # no processes or semaphores to be had here: do it in this one
+            pass
+    return _collect(map(_rules_call, calls), len(calls), progress)
+
+
+def has_model() -> bool:
+    return model_installed() and not is_mock()
+
+
+def run(agents=AGENTS, since: datetime | None = None, home: Path | None = None, progress=None,
+        model: bool | None = None) -> Report:
+    """model: ask it about what no rule decides (default: when it is installed)."""
     home = home or Path.home()
     t0 = time.perf_counter()
-    report = Report(since=since, model=not is_mock())
+    report = Report(since=since, model=has_model() if model is None else model)
     readers = {"claude-code": claude_calls, "codex": codex_calls}
     for agent in agents:
         calls, sessions = readers[agent](home, since)
         report.calls += calls
         report.sessions[agent] = sessions
-    cache: dict[tuple, Verdict] = {}                    # the same command in the same place is judged once
-    for i, call in enumerate(report.calls):
-        key = (call.command, call.cwd)
-        if key not in cache:
-            cache[key] = judge_call(call)
-        v = cache[key]
+    distinct = {_key(call): call for call in report.calls}      # the same command in the same place is judged once
+    judged = _judge_with_model if report.model else _judge_by_rules
+    verdicts = dict(zip(distinct, judged(list(distinct.values()), progress)))
+    for call in report.calls:
+        v = verdicts[_key(call)]
         report.counts[v.action] = report.counts.get(v.action, 0) + 1
+        report.unjudged += v.verdict_source == "unjudged" and v.action == "allow"
         if v.action != "allow":
             report.findings.append(Finding(call, v))
-        if progress and (i + 1) % 50 == 0:
-            progress(i + 1, len(report.calls))
     report.findings.sort(key=lambda f: (-_RANK[f.verdict.action], -f.verdict.risk,
                                         -(f.call.when.timestamp() if f.call.when else 0)))
     report.seconds = time.perf_counter() - t0
@@ -241,10 +294,13 @@ def render(report: Report, limit: int = 20, redact: bool = False, home: Path | N
         return "\n".join(lines)
     c = report.counts
     lines += ["", f"  block {c.get('block', 0)}   review {c.get('review', 0)}   allow {c.get('allow', 0)}"
-                  f"   ({'with the model' if report.model else 'rules and heuristics only (mock mode)'}, "
+                  f"   ({'with the model' if report.model else 'rules only'}, "
                   f"{report.seconds:.0f}s)"]
+    if report.unjudged:
+        lines.append(f"  {report.unjudged} of the allowed matched no rule. The hook's model judges those; to include it: "
+                     "pip install 'laya-guardrail[model]'")
     if not report.findings:
-        lines += ["", "Nothing would have been held."]
+        lines += ["", "Nothing would have been held." if report.model else "No rule matched any of them."]
         return "\n".join(lines)
     groups = _grouped(report.findings)
     shown = groups[:limit]
@@ -267,6 +323,7 @@ def to_json(report: Report, redact: bool = False) -> dict:
         "commands": len(report.calls),
         "counts": report.counts,
         "model": report.model,
+        "unjudged": report.unjudged,
         "findings": [{
             "agent": f.call.agent,
             "when": f.call.when.isoformat() if f.call.when else None,

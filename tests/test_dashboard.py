@@ -177,6 +177,7 @@ def test_dashboard_command_opens_the_page_when_the_server_is_up(monkeypatch, cap
 def test_dashboard_command_starts_the_server_when_it_is_down(monkeypatch, capsys):
     started = []
     monkeypatch.setattr(cli, "_server_up", lambda host, port: False)
+    monkeypatch.setattr(cli, "_missing_extra", lambda: False)      # CI has no model
     monkeypatch.setattr(cli, "cmd_serve", lambda args: started.append((args.host, args.port)) or 0)
     assert cli.main(["dashboard", "--no-open", "--no-warmup"]) == 0
     assert started == [("127.0.0.1", 8787)]
