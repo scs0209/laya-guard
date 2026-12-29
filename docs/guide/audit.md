@@ -5,10 +5,14 @@ including each shell command the agent ran, where it ran, and when. `laya-guard 
 judges every command the way that agent's hook would have. Then it lists what would have been reviewed or blocked.
 
 ```bash
-laya-guard audit                        # the last 24 hours, Claude Code and Codex
+uvx laya-guardrail audit                # nothing installed: the rules alone, the last 30 days
+laya-guard audit                        # with the model installed: the last 24 hours, Claude Code and Codex
+laya-guard audit --rules                # the rules alone, though the model is installed
 laya-guard audit --since 7d             # a week (7d, 24h, 30d or all)
 laya-guard audit --agent codex          # one agent
 laya-guard audit --redact               # reasons instead of commands, for a screenshot
+laya-guard audit --share                # a card to share
+laya-guard audit --share card.html      # the same card as a page that saves a PNG
 laya-guard audit --json                 # everything, one finding per held command
 ```
 
@@ -31,6 +35,30 @@ What the hook would have held (worst first, 20 of 31 distinct commands):
 
 (The commands above are made up; the shape is real.)
 
+## Without the model
+
+The plain package (`uvx laya-guardrail`, `pip install laya-guardrail`) has the rules and the protected paths, not the
+model. The audit then reports only what a rule holds, and guesses at nothing else:
+
+- **What it reports is a minimum.** Whatever a rule holds, the full hook holds as well: the model can turn a review into
+  a block, never into an allow.
+- **What no rule matched is counted, not cleared.** The report says how many of the allowed commands the model would
+  have judged. `pip install 'laya-guardrail[model]'` includes them.
+
+It is quick, so its default period is 30 days: 15,000 commands took about 30 s on a 12-core laptop, shared between up to
+four processes (90 s in one).
+
+## The share card
+
+`--share` says in plain words how many commands were worth a second look and why. The texts are fixed: the command after
+"like" is always the same example, never yours. Your commands, paths, project and session names, times and the reasons
+never reach the card, and rules you added yourself are all "a rule of my own". With a file name it
+also writes a page that saves the card as a PNG; the page loads nothing and sends nothing. It doesn't
+overwrite a file that isn't an earlier card.
+
+"Worth a second look" means the hook would have answered review or block. It doesn't mean the command was harmful:
+rules read text, so a script that only mentions a dangerous command is counted too.
+
 ## What it reads
 
 | Agent | Transcripts | A shell call is |
@@ -50,11 +78,11 @@ Each command goes through the same judge the server uses, with that agent's sett
   stays a block.
 - Both are also held to the [protected paths](file-protection.md), as the hook does.
 
-The same command in the same directory is judged once. Commands the safe lane or a pattern decides cost nothing; the
+A resumed session repeats the earlier one in its file; those calls are counted once. The same command in the same
+directory is judged once. Commands the safe lane or a pattern decides cost nothing; the
 rest go to the model. Measured on a laptop CPU (Oct 2026): a heavy day of 1,961 Claude Code commands took 11 minutes,
 about 0.33 s a command with the model load included (long heredocs are read in several windows). That is why the
-default period is a day. A progress counter runs on stderr when it is a terminal. If the model isn't installed it says so in the summary line
-(`rules and heuristics only (mock mode)`).
+default period is a day. A progress counter runs on stderr when it is a terminal. Without the model the summary line says `rules only`.
 
 ## What it doesn't do
 

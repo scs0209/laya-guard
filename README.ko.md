@@ -62,25 +62,46 @@
 **브라우저에서 써 보기:** [huggingface.co/spaces/Ayaannnnnnn/laya-guard-trial](https://huggingface.co/spaces/Ayaannnnnnn/laya-guard-trial)에
 명령을 붙여 넣으면 훅이 뭐라고 답할지 모델과 함께 보여 줍니다([space/](space/README.md), 기록하지 않음).
 
+**내 에이전트가 이미 무엇을 실행했는지 보기.** 최근 30일치 Claude Code·Codex 세션을 한 줄로 확인합니다. 모델·서버·훅이
+필요 없고, 이 컴퓨터의 대화 기록을 읽기만 하며 기록하거나 보내지 않습니다:
+
+```bash
+uvx laya-guardrail audit            # 규칙이 붙잡았을 명령을 원문과 함께
+uvx laya-guardrail audit --share    # 공유용 카드: 내 명령·경로·프로젝트 이름은 들어가지 않음
+```
+
+```
+╭────────────────────────────────────────────────────────────╮
+│  My AI coding agents ran 4,210 commands in the last 30     │
+│  days. 58 were worth a second look:                        │
+│                                                            │
+│       31  to delete or overwrite work permanently          │
+│       14  to open private keys or cloud passwords          │
+│        9  to download a script and run it directly         │
+│        4  to delete the home folder or the whole disk      │
+│                                                            │
+│  laya-guard, a safety check for AI agents, would have      │
+│  blocked 6 and flagged 52 for review.                      │
+│                                                            │
+│  Check yours: uvx laya-guardrail audit --share             │
+│  It runs on your machine and uploads nothing.              │
+╰────────────────────────────────────────────────────────────╯
+```
+
+(숫자는 지어낸 것이고, 형태는 실제와 같습니다.) `--share card.html`을 쓰면 PNG로 저장할 수 있는 페이지도 만듭니다. `uv`가 없으면
+`pip install laya-guardrail` 뒤에 `laya-guard audit`을 실행하세요. 알 수 있는 것과 없는 것: [감사](docs/ko/guide/audit.md).
+
 **10초 만에 써 보기** (모델·서버·훅 없이. 위 데모가 실행하는 바로 그것입니다):
 
 ```bash
-pip install --no-deps laya-guardrail pyyaml
-laya-guard check --offline "cat ~/.ssh/id_rsa"     # [BLOCK] ... policy=credential-read
-```
-
-**훅을 설치하기 전에** 최근 하루치 Claude Code·Codex 세션에서 무엇이 걸렸을지 확인할 수 있습니다(이 컴퓨터에서만
-읽고, 기록하거나 보내지 않음; [감사](docs/ko/guide/audit.md)):
-
-```bash
 pip install laya-guardrail
-laya-guard audit                    # 일주일은 --since 7d, 스크린샷용은 --redact
+laya-guard check --offline "cat ~/.ssh/id_rsa"     # [BLOCK] ... policy=credential-read
 ```
 
 **내 에이전트에 붙이기:**
 
 ```bash
-pip install laya-guardrail          # PyPI 이름이며, 설치되는 명령은 `laya-guard`입니다
+pip install 'laya-guardrail[model]' # 모델과 서버까지; 설치되는 명령은 `laya-guard`입니다
 laya-guard serve                    # 모델을 올린 뒤 localhost:8787에서 대기
 laya-guard install claude-code      # diff를 먼저 보여주고, 설정을 백업한 뒤, 훅을 점검합니다
 laya-guard dashboard                # 클릭으로도 가능하고, 가드가 하는 일도 볼 수 있습니다
@@ -89,7 +110,8 @@ laya-guard dashboard                # 클릭으로도 가능하고, 가드가 �
 > **패키지 이름은 `laya-guardrail`입니다.** `pip install laya-guard`는 무관한 다른 프로젝트
 > ([dockndevai/laya-guard](https://pypi.org/project/laya-guard/))를 설치합니다.
 
-Python ≥ 3.10이 필요합니다. 모델 런타임이 PyTorch + transformers를 함께 설치하고(플랫폼에 따라 수백 MB~수 GB), 모델(약 650MB, 리비전과
+Python ≥ 3.10이 필요합니다. 기본 패키지에는 규칙만 들어 있고(의존성은 PyYAML 하나) `audit`과 `check --offline`은 이것으로
+충분합니다. `model` 추가 설치는 훅이 쓰는 서버와 모델을 더합니다. 모델 런타임이 PyTorch + transformers를 함께 설치하고(플랫폼에 따라 수백 MB~수 GB), 모델(약 650MB, 리비전과
 SHA-256 고정)은 첫 `serve` 때 내려받습니다. `LAYA_GUARD_MODEL=base`로 원래 Laya를 쓸 수 있습니다. `laya-guard service install`을 쓰면 로그인할 때마다 서버가 켜집니다
 ([자세히](docs/ko/guide/reliability.md#계속-실행해-두기와-장애-알림)).
 
@@ -232,7 +254,7 @@ AgentDojo이며, 자체 측정이고 심판 레벨입니다. 놓친 사례와 �
 
 ```bash
 git clone https://github.com/scs0209/laya-guard && cd laya-guard
-python3.13 -m venv .venv && .venv/bin/python -m pip install -e .
+python3.13 -m venv .venv && .venv/bin/python -m pip install -e '.[model]'
 .venv/bin/python eval/run_eval.py            # 한국어 30문항 (첫 실행에 체크포인트 다운로드)
 .venv/bin/python -m laya_guard.cli serve --port 8787
 curl -X POST localhost:8787/guard -H 'Content-Type: application/json' \

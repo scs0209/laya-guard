@@ -44,7 +44,7 @@ Small fixes don't need an issue first; open the PR directly.
 ```bash
 git clone https://github.com/scs0209/laya-guard && cd laya-guard
 python3 -m venv .venv
-.venv/bin/pip install -e ".[dev]"     # real model (pulls in PyTorch)
+.venv/bin/pip install -e ".[dev,model]"     # real model (pulls in PyTorch)
 ```
 
 For regex, adapter, or docs work you can skip the model entirely:

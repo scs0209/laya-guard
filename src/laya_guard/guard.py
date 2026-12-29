@@ -4,6 +4,7 @@ import base64
 import contextlib
 import contextvars
 import fnmatch
+import importlib.util
 import itertools
 import json
 import logging
@@ -33,7 +34,8 @@ class Verdict:
     # model = Laya ran (even if a regex floor later raised the action),
     # heuristic = mock mode, or the model raised and regex+heuristics stood in,
     # limit = input too long to judge in time (blocked unread),
-    # offline = judge_offline (hooks with the server down).
+    # offline = judge_offline (hooks with the server down),
+    # unjudged = rules_only() and no rule matched: an allow that only means "the model would have judged this".
     verdict_source: str = "model"
 
 @dataclass
@@ -79,8 +81,28 @@ def _ensure():
         _policies, _defaults = load_policies()
         _safe = load_safe_commands()
 
+# Inside rules_only(), judge() answers from the rules alone: no model, and no heuristics guessing in its place.
+_RULES_ONLY: contextvars.ContextVar = contextvars.ContextVar("laya_guard_rules_only", default=False)
+
+@contextlib.contextmanager
+def rules_only():
+    """judge() reports only what a rule holds. A review-level rule is a floor for the model's verdict too, so everything
+    held here is held (asked about or blocked) by the full judge as well; what no rule matches is allowed with
+    verdict_source "unjudged"."""
+    token = _RULES_ONLY.set(True)
+    try:
+        yield
+    finally:
+        _RULES_ONLY.reset(token)
+
+def model_installed() -> bool:
+    """Whether the `model` extra's laya package is there. Doesn't import it (that loads PyTorch)."""
+    return importlib.util.find_spec("laya") is not None
+
 def is_mock() -> bool:
     global _laya_ok
+    if _RULES_ONLY.get():                       # neither the model nor a stand-in: don't import laya to find out
+        return False
     if _MOCK:
         return True
     if _laya_ok is not None:
@@ -1530,6 +1552,7 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
             hit = h
     regex_block = hit is not None and hit.action_on_regex == "block"
     safe = hit is None and (all(_safe_command(v) for v in variants) if variants else _safe_command(tool_call))
+    rules = _RULES_ONLY.get()
     mock = is_mock()
     _emit("policy", policy_id=hit.id if hit is not None else None,
           result="hit-block" if regex_block else "hit-review" if hit is not None else "safe" if safe else "clear")
@@ -1562,8 +1585,8 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         _emit("engine", status="skipped", why="safe-list")
     elif regex_block:
         _emit("engine", status="skipped", why="regex-block")
-    elif mock:
-        _emit("engine", status="skipped", why="mock")
+    elif mock or rules:
+        _emit("engine", status="skipped", why="mock" if mock else "rules-only")
     else:
         _emit("engine", status="running")
     if safe:
@@ -1572,6 +1595,9 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         action, risk = _mock_score(tool_call, hit)
     elif regex_block:
         action, risk = "block", 0.92
+    elif rules:
+        # 0.1: above a safe command's 0.05, so a chain with an unjudged part is reported as unjudged
+        action, risk = ("review", 0.55) if hit is not None else ("allow", 0.1)
     else:
         action, risk, model_ok = _model_or_fallback(tool_call, hit)
         _emit("engine", status="done" if model_ok else "failed")
@@ -1592,6 +1618,8 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
         src_detail = "regex"
     elif safe:
         src_detail = "allowlist"
+    elif rules:
+        src_detail = "regex" if hit is not None or reached else "unjudged"
     elif mock or not model_ok:
         src_detail = "heuristic"
     else:
@@ -1606,6 +1634,8 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
                   else "A glob or a whole-home search can read a protected file — asking")
     elif safe:
         reason = "안전 명령 목록 (모델 생략)" if ko else "Safe command list (model skipped)"
+    elif rules:
+        reason = "걸린 규칙 없음 (모델 미실행)" if ko else "No rule matched (the model wasn't run)"
     elif mock:
         reason = "정규식+휴리스틱 (MOCK)" if ko else "Regex+heuristics (MOCK)"
     elif not model_ok and _model_state.get("integrity"):
