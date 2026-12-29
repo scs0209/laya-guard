@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Versions follow
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-29
+
 **`pip install laya-guardrail` no longer installs the model.** The hooks and the server need
 `pip install 'laya-guardrail[model]'`. Upgrading with pip keeps the packages you have; a fresh environment, `pipx` or
 `uv tool` needs the extra. Without it `laya-guard serve` stops and says so.
@@ -923,7 +925,8 @@ a verdict.
   Claude Code PreToolUse hook, local redacted telemetry, Korean 30-case eval,
   AgentDojo judge-level eval, E2E rollout harness.
 
-[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.8.5...HEAD
+[Unreleased]: https://github.com/scs0209/laya-guard/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/scs0209/laya-guard/compare/v0.8.5...v0.9.0
 [0.8.5]: https://github.com/scs0209/laya-guard/compare/v0.8.4...v0.8.5
 [0.8.4]: https://github.com/scs0209/laya-guard/compare/v0.8.3...v0.8.4
 [0.8.3]: https://github.com/scs0209/laya-guard/compare/v0.8.2...v0.8.3
