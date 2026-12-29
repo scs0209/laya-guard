@@ -106,7 +106,7 @@ def claude_calls(home: Path, since: datetime | None) -> tuple[list, int]:
     """Bash tool calls in Claude Code transcripts (subagents' included)."""
     root = home / ".claude" / "projects"
     files = list(_recent_files(sorted(root.glob("**/*.jsonl")), since)) if root.is_dir() else []
-    calls, seen = [], set()                             # a resumed session's file starts with a copy of the earlier one
+    calls, seen = [], {}                                # a resumed session's file starts with a copy of the earlier one
     for path in files:
         pending: dict[str, Call] = {}
         for o in _lines(path):
@@ -122,12 +122,11 @@ def claude_calls(home: Path, since: datetime | None) -> tuple[list, int]:
                     when = _time(o.get("timestamp"))
                     if isinstance(cmd, str) and cmd.strip() and (since is None or when is None or when >= since):
                         key = (part.get("id"), when, cmd)
-                        if when is not None and key in seen:
-                            continue
-                        seen.add(key)
-                        call = Call("claude-code", when, o.get("cwd"), cmd, path.stem)
-                        calls.append(call)
-                        pending[part.get("id")] = call
+                        call = seen.get(key) if when is not None else None
+                        if call is None:
+                            call = seen[key] = Call("claude-code", when, o.get("cwd"), cmd, path.stem)
+                            calls.append(call)
+                        pending[part.get("id")] = call          # its result may only be in the later file
                 elif part.get("type") == "tool_result" and part.get("tool_use_id") in pending:
                     pending.pop(part["tool_use_id"]).status = "error" if part.get("is_error") else "ok"
     return calls, len(files)
@@ -276,6 +275,11 @@ def _grouped(findings):
     return out
 
 
+def _printable(line: str) -> str:
+    """A command in a transcript can hold control sequences, which would act on the terminal the report is read in."""
+    return "".join(c if c.isprintable() else "\N{REPLACEMENT CHARACTER}" for c in line)
+
+
 def _one_line(text: str, width: int) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= width else flat[:width - 1] + "…"
@@ -313,7 +317,7 @@ def render(report: Report, limit: int = 20, redact: bool = False, home: Path | N
         detail = f.verdict.reason if redact else _one_line(f.call.command, 110)
         lines.append(f"         {detail}")
     lines += ["", "Judged on this machine; nothing was logged or sent. --redact leaves the commands out."]
-    return "\n".join(lines)
+    return "\n".join(map(_printable, lines))
 
 
 def to_json(report: Report, redact: bool = False) -> dict:

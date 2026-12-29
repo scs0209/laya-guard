@@ -27,7 +27,9 @@ All notable changes to this project are documented here. Versions follow
 
 - **`task-…` is no longer blocked as an API key**: the `sk-` pattern matched the end of a word (`task-12345678abc`,
   `disk-images2026`). On a month of real commands this was 116 of 119 `secrets-leak` blocks.
-- **`curl` to a `.shop` address is no longer asked about as a remote script**: `.sh` has to end there.
+- **`curl` to a `.shop` address no longer matches the remote-script rule**, which blocked it with the server down. The
+  model may still ask about it.
+- `laya-guard audit` no longer passes control characters in a command on to the terminal.
 - `laya-guard audit` counts the calls a resumed session copied from the earlier one once.
 
 ## [0.8.5] - 2026-12-23

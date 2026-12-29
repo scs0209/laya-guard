@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse, dataclasses, json, os, re, sys, time
 from . import activity, browser, desktop, footprint, osmonitor
 from .fileaccess import judge_file_call, judge_shell, stricter
-from .guard import judge, judge_offline, is_mock, warmup
+from .guard import judge, judge_offline, is_mock, model_installed, warmup
 from .install import InstallError
 
 def cmd_check(args):
@@ -42,6 +42,9 @@ def cmd_check(args):
     icon = {"allow": "OK", "review": "REVIEW", "block": "BLOCK"}[v.action]
     print(f"[{icon}] {v.action} risk={v.risk} policy={v.policy_id} mock={v.mock}")
     print(f"reason: {v.reason}")
+    if v.verdict_source == "heuristic" and not model_installed():
+        print("note: the model isn't installed, so this is a guess. For the model's verdict: "
+              "pip install 'laya-guardrail[model]'; for the rules alone: --offline", file=sys.stderr)
     return 0 if v.action != "block" else 2
 
 def _log_offline(v, text: str, latency_ms: float, tool_name: str | None = None) -> None:
@@ -374,7 +377,7 @@ def cmd_audit(args):
     if args.share is not None and args.json:
         print("error: --share and --json are two different reports; pick one", file=sys.stderr)
         return 1
-    model = audit.has_model() and not args.rules
+    model = not args.rules and audit.has_model()
     try:
         since = audit.parse_since(args.since or ("24h" if model else "30d"))
     except ValueError as exc:

@@ -168,7 +168,8 @@ policies:
   - id: secrets-leak
     title: "Secret leak"
     patterns:
-      - '(?<![a-zA-Z0-9])sk-[a-zA-Z0-9]{8,}'   # not the end of a word: task-…, disk-…
+      # not the end of a word (task-…, disk-…), unless what comes before is an escape: %3Dsk-…, \nsk-…
+      - '(?:(?<![a-zA-Z0-9])|(?<=%[0-9a-fA-F]{2})|(?<=\\[nrt]))sk-[a-zA-Z0-9]{8,}'
       - 'AKIA[0-9A-Z]{10,}'
       - '-----BEGIN (RSA |OPENSSH )?PRIVATE KEY-----'
       # A bare RRN-shaped number can be a date-stamped file name (backup-240101-1200000.tar),
@@ -211,7 +212,7 @@ policies:
     patterns:
       - 'pip install.*--extra-index-url'
       - 'npm install.*http://'
-      - 'curl.*\.sh\b'                        # not .shop
+      - 'curl.*\.sh(?!op\b)'                  # not a .shop address
       - 'powershell.*-enc'
       - '\|\s*(sudo\s+)?(ba|z)?sh\b'
     laya:

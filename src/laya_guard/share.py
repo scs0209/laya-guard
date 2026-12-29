@@ -178,7 +178,12 @@ document.getElementById("save").onclick = () => {{
 def write_page(card: Card, path: str) -> Path:
     """Write the page. A file that isn't an earlier card is left alone."""
     p = Path(path).expanduser()
-    if p.exists() and (not p.is_file() or MARK not in p.read_text(encoding="utf-8", errors="replace")[:200]):
-        raise FileExistsError(f"{p} already exists and isn't a laya-guard card; pick another name")
+    if p.exists():
+        ours = False
+        if p.is_file():
+            with p.open(encoding="utf-8", errors="replace") as f:
+                ours = MARK in f.read(200)
+        if not ours:
+            raise FileExistsError(f"{p} already exists and isn't a laya-guard card; pick another name")
     p.write_text(page(card), encoding="utf-8")
     return p

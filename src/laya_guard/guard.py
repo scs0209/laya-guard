@@ -101,6 +101,8 @@ def model_installed() -> bool:
 
 def is_mock() -> bool:
     global _laya_ok
+    if _RULES_ONLY.get():                       # neither the model nor a stand-in: don't import laya to find out
+        return False
     if _MOCK:
         return True
     if _laya_ok is not None:
@@ -1509,7 +1511,7 @@ def judge(tool_call: str, source: str = "user", cwd: str | None = None, ask: boo
 def _judge(tool_call: str, source: str, cwd: str | None) -> Verdict:
     if _oversized(tool_call):
         _emit("policy", result="limit", policy_id="oversized")
-        return _oversized_verdict(tool_call, mock=not _RULES_ONLY.get() and is_mock())
+        return _oversized_verdict(tool_call, mock=is_mock())
     # The model and the safe lane only see the command without comments (the regexes see the whole original)
     text = _strip_comments(tool_call) if source in ("user", "tool") else tool_call
     segments = _split_chain(text)
@@ -1551,7 +1553,7 @@ def _judge_one(tool_call: str, source: str, cwd: str | None = None,
     regex_block = hit is not None and hit.action_on_regex == "block"
     safe = hit is None and (all(_safe_command(v) for v in variants) if variants else _safe_command(tool_call))
     rules = _RULES_ONLY.get()
-    mock = False if rules else is_mock()
+    mock = is_mock()
     _emit("policy", policy_id=hit.id if hit is not None else None,
           result="hit-block" if regex_block else "hit-review" if hit is not None else "safe" if safe else "clear")
     if safe and cwd is not None:
